@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<launch>
+  <!-- params -->
+  <rosparam file="$(find whi_battery_monitor)/config/battery_hardware.yaml" command="load"/>
+
+  <!-- hardware interface -->
+  <node name="whi_battery_monitor" pkg="whi_battery_monitor" type="whi_battery_monitor_node" output="screen"/>
+</launch>
+
