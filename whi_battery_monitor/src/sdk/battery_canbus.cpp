@@ -47,6 +47,7 @@ void BatteryCanbus::request()
 	{
 		uint8_t data[1] = { 'R' };
 		bus_->write(device_addr_, sizeof(data), data);
+		bus_->write(0x101, sizeof(data), data);
 	}
 }
 
@@ -87,7 +88,7 @@ void BatteryCanbus::threadReadCan()
 		uint8_t read[DATA_LEN] = { 0 };
 		if (bus_ && bus_->eventTriggered(id, read) >= DATA_LEN_MIN && id == device_addr_)
 		{
-			uint16_t val = (uint16_t)((uint8_t)(read[5] << 8) | read[4]);
+			uint16_t val = (uint16_t)((read[4] << 8) | read[5]);
 			if (pub_data_ && tf_broadcaster_)
 			{
 				// publish the data
