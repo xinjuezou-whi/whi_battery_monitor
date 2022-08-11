@@ -45,8 +45,8 @@ void BatteryCanbus::request()
 {
 	if (bus_)
 	{
-		uint8_t data[1] = { 0x00 };
-		bus_->write(0x100, sizeof(data), data);
+		uint8_t data[1] = { 'R' };
+		bus_->write(device_addr_, sizeof(data), data);
 	}
 }
 
