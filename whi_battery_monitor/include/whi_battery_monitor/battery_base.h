@@ -28,10 +28,7 @@ class BetteryBase
 public:
 	BetteryBase() = delete;
 	BetteryBase(std::shared_ptr<ros::NodeHandle>& NodeHandle, const std::string FrameId = "", const std::string& DataTopic = "")
-		: node_handle_(NodeHandle), frame_id_(FrameId), data_topic_(DataTopic)
-	{
-		
-	};
+		: node_handle_(NodeHandle), frame_id_(FrameId), data_topic_(DataTopic) {};
 	virtual ~BetteryBase() = default;
 
 public:

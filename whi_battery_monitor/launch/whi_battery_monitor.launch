@@ -6,4 +6,3 @@
   <!-- hardware interface -->
   <node name="whi_battery_monitor" pkg="whi_battery_monitor" type="whi_battery_monitor_node" output="screen"/>
 </launch>
-
