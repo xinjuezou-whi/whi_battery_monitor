@@ -61,20 +61,7 @@ void BatteryCanbus::publish(void* Data)
 	int percent = *((int*)Data);
 	batData.percent = (uint16_t)percent;
 	batData.need_charge = percent < charge_thresh_ ? true : false;
-
-	// transform header
-	geometry_msgs::TransformStamped dataTf;
-	dataTf.header.frame_id = frame_id_;
-	dataTf.child_frame_id = "map";
-	dataTf.header.stamp = batData.header.stamp;
-	// transform
-	dataTf.transform.translation.x = 0.0;
-	dataTf.transform.translation.y = 0.0;
-	dataTf.transform.translation.z = 0.0;
-	dataTf.transform.rotation = tf::createQuaternionMsgFromRollPitchYaw(0.0, 0.0, 0.0);
-
 	pub_data_->publish(batData);
-	tf_broadcaster_->sendTransform(dataTf);
 }
 
 void BatteryCanbus::threadReadCan()
