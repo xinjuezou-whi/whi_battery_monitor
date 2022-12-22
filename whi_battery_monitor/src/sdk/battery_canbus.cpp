@@ -14,9 +14,11 @@ All text above must be included in any redistribution.
 #include "whi_battery_monitor/battery_canbus.h"
 
 BatteryCanbus::BatteryCanbus(std::shared_ptr<ros::NodeHandle>& NodeHandle, 
-	const std::string& BusAddr, uint16_t DeviceAddr, std::string Module/* = "unknown"*/)
+	const std::string& BusAddr, uint16_t DeviceAddr,
+		int LowIndex, int HighIndex, std::string Module/* = "unknown"*/)
 	: BetteryBase(NodeHandle), module_(Module)
 	, bus_(std::make_unique<CanBus>(BusAddr)), device_addr_(DeviceAddr)
+	, low_index_(LowIndex), high_index_(HighIndex)
 {
 	if (bus_)
 	{
@@ -75,7 +77,7 @@ void BatteryCanbus::threadReadCan()
 		uint8_t read[DATA_LEN] = { 0 };
 		if (bus_ && bus_->eventTriggered(id, read) >= DATA_LEN_MIN && id == device_addr_)
 		{
-			uint16_t val = (uint16_t)((read[4] << 8) | read[5]);
+			uint16_t val = (uint16_t)((read[high_index_] << 8) | read[low_index_]);
 			if (pub_data_ && tf_broadcaster_)
 			{
 				// publish the data

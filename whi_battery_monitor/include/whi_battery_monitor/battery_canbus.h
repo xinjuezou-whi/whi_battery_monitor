@@ -25,7 +25,8 @@ class BatteryCanbus : public BetteryBase
 public:
 	BatteryCanbus() = delete;
 	BatteryCanbus(std::shared_ptr<ros::NodeHandle>& NodeHandle,
-		const std::string& BusAddr, uint16_t DeviceAddr, std::string Module = "unknown");
+		const std::string& BusAddr, uint16_t DeviceAddr, 
+		int LowIndex, int HighIndex, std::string Module = "unknown");
 	~BatteryCanbus() override;
 
 public:
@@ -40,6 +41,8 @@ protected:
 	std::string module_;
 	std::unique_ptr<CanBus> bus_;
 	std::uint16_t device_addr_{ 0x01 };
+	int low_index_{ 5 };
+	int high_index_{ 4 };
 	std::thread th_read_;
 	std::atomic_bool terminated_{ false };
 };
