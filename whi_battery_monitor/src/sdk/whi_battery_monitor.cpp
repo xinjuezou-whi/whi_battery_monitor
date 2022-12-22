@@ -44,8 +44,8 @@ namespace whi_motion_interface
             int highIndex = 4;
             node_handle_->param("/whi_battery_monitor/canbus/bus_addr", busAddr, std::string("can0"));
             node_handle_->param("/whi_battery_monitor/canbus/device_addr", deviceAddr, 0);
-            node_handle_->param("/whi_battery_monitor/canbus/voltage_low", lowIndex, 5);
-            node_handle_->param("/whi_battery_monitor/canbus/voltage_high", highIndex, 4);
+            node_handle_->param("/whi_battery_monitor/canbus/data_low", lowIndex, 5);
+            node_handle_->param("/whi_battery_monitor/canbus/data_high", highIndex, 4);
 
             battery_inst_ = std::make_unique<BatteryCanbus>(node_handle_, busAddr, deviceAddr, lowIndex, highIndex);
             battery_inst_->setChargeThresh((uint16_t)(chargeThresh));

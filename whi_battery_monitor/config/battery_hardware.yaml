@@ -7,5 +7,5 @@ whi_battery_monitor:
   canbus:
     bus_addr: can0
     device_addr: 0x01
-    voltage_low: 5
-    voltage_high: 4
+    data_low: 5
+    data_high: 4
