@@ -74,7 +74,7 @@ void BatteryCanbus::publish(void* Data)
 
 	int percent = *((int*)Data);
 	batData.percent = (uint16_t)percent;
-	batData.need_charge = percent < charge_thresh_ ? true : false;
+	batData.need_charge = percent < charge_thresh_ ? false : true;
 	pub_data_->publish(batData);
 }
 

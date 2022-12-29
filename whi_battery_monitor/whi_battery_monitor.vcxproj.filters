@@ -41,5 +41,8 @@
     <ClInclude Include="include\whi_battery_monitor\canbus.h">
       <Filter>include\whi_battery_monitor</Filter>
     </ClInclude>
+    <ClInclude Include="include\whi_battery_monitor\protocol_def.h">
+      <Filter>include\whi_battery_monitor</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

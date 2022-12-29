@@ -44,6 +44,7 @@
     <ClInclude Include="include\whi_battery_monitor\battery_base.h" />
     <ClInclude Include="include\whi_battery_monitor\battery_canbus.h" />
     <ClInclude Include="include\whi_battery_monitor\canbus.h" />
+    <ClInclude Include="include\whi_battery_monitor\protocol_def.h" />
     <ClInclude Include="include\whi_battery_monitor\whi_battery_monitor.h" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
@@ -94,13 +95,13 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
     <ClCompile>
       <AdditionalIncludeDirectories>$(RemoteDeployDir)/include;C:\work\sw_projects\ROS\noetic;C:\work\sw_projects\ROS\melodic;C:\work\sw_projects\ROS\interfaces;/opt/ros/noetic/include/;/opt/ros/melodic/include/;/home/whi/catkin_workspace/devel/include/;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <CppLanguageStandard>c++14</CppLanguageStandard>
+      <CppLanguageStandard>c++17</CppLanguageStandard>
     </ClCompile>
     <Link>
       <AdditionalLibraryDirectories>/opt/ros/noetic/lib;/opt/ros/melodic/lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <IgnoreSpecificDefaultLibraries>
       </IgnoreSpecificDefaultLibraries>
-      <LibraryDependencies>roslib;roscpp;rosconsole;rospack;rostime;roscpp_serialization;xmlrpcpp;cpp_common;rosconsole_log4cxx;rosconsole_backend_interface;actionlib;tf;tf2;tf2_ros;pthread;boost_system;%(LibraryDependencies)</LibraryDependencies>
+      <LibraryDependencies>roslib;roscpp;rosconsole;rospack;rostime;roscpp_serialization;xmlrpcpp;cpp_common;rosconsole_log4cxx;rosconsole_backend_interface;actionlib;tf;tf2;tf2_ros;pthread;boost_system;yaml-cpp;%(LibraryDependencies)</LibraryDependencies>
     </Link>
   </ItemDefinitionGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
