@@ -161,6 +161,7 @@ add_dependencies(${PROJECT_NAME}_node whi_interfaces_generate_messages_cpp)
 target_link_libraries(${PROJECT_NAME}_node
   battery_hardware
   ${catkin_LIBRARIES}
+  yaml-cpp
 )
 
 #############

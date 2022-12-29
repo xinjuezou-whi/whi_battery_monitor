@@ -182,7 +182,7 @@ std::size_t CanBus::eventTriggered(unsigned int& ID, unsigned char* Data)
 		if (nbytes > 0)
 		{
 			readCount = nbytes;
-			
+
 			if (frame_.can_id & CAN_ERR_FLAG)
 			{
 				ID = frame_.can_id & (CAN_ERR_MASK|CAN_ERR_FLAG);

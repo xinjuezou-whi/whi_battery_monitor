@@ -5,7 +5,6 @@ whi_battery_monitor:
   charge_thresh: 20
   hardware: 'canbus'
   canbus:
+    protocol_config: '/home/whi/catkin_workspace/src/whi_battery_monitor/config/can_protocol.yaml'
     bus_addr: can0
     device_addr: 0x01
-    data_low: 5
-    data_high: 4

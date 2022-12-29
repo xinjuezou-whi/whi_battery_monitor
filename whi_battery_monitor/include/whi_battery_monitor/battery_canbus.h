@@ -17,6 +17,7 @@ Changelog:
 #pragma once
 #include "battery_base.h"
 #include "canbus.h"
+#include "protocol_def.h"
 
 #include <thread>
 
@@ -25,14 +26,14 @@ class BatteryCanbus : public BetteryBase
 public:
 	BatteryCanbus() = delete;
 	BatteryCanbus(std::shared_ptr<ros::NodeHandle>& NodeHandle,
-		const std::string& BusAddr, uint16_t DeviceAddr, 
-		int LowIndex, int HighIndex, std::string Module = "unknown");
+		const std::string& BusAddr, uint32_t DeviceAddr, std::string Module = "unknown");
 	~BatteryCanbus() override;
 
 public:
 	// override
 	void request() override;
 	void publish(void* Data) override;
+	void parseProtocol(const std::string& ProtocolConfig) override;
 
 protected:
 	void threadReadCan();
@@ -40,9 +41,9 @@ protected:
 protected:
 	std::string module_;
 	std::unique_ptr<CanBus> bus_;
-	std::uint16_t device_addr_{ 0x01 };
-	int low_index_{ 5 };
-	int high_index_{ 4 };
+	uint32_t device_addr_{ 0x01 };
 	std::thread th_read_;
 	std::atomic_bool terminated_{ false };
+	std::unique_ptr<Protocol> protocol_{ nullptr };
+	OperatingParams params_;
 };
