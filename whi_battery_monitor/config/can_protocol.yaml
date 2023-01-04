@@ -1,4 +1,4 @@
-base_addr_command: 0x101
+base_addr_command: 0x00
 command:
   - bit: 0
     source: 'RTR'
@@ -7,4 +7,4 @@ feedback:
   - param: 'read_soc'
     shift_dir: 'left'
     bits: { 4: 8, 5: 0 }
-    multiplier: 1.0;
+    multiplier: 1.0

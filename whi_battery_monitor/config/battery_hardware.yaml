@@ -7,4 +7,4 @@ whi_battery_monitor:
   canbus:
     protocol_config: '/home/whi/catkin_workspace/src/whi_battery_monitor/config/can_protocol.yaml'
     bus_addr: can0
-    device_addr: 0x01
+    device_addr: 0x101

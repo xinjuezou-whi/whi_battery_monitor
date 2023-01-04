@@ -191,7 +191,7 @@ public:
                     const auto& multiplier = param["multiplier"];
                     if (multiplier)
                     {
-                        feedback_pair_->second[name].second.multiplier_ = multiplier.as<double>();
+                        feedback_pair_->second[name].multiplier_ = multiplier.as<double>();
                     }
 
                     auto bits = param["bits"];
@@ -202,7 +202,7 @@ public:
                         feed.index_ = uint8_t(it.first.as<int>());
                         feed.shift_.dir_ = dir;
                         feed.shift_.bits_ = uint8_t(it.second.as<int>());
-                        feedback_pair_->second[name].second.bits_.push_back(feed);
+                        feedback_pair_->second[name].bits_.push_back(feed);
                     }
                 }
 #ifdef DEBUG
@@ -240,54 +240,58 @@ public:
                 }
                 catch (const std::bad_any_cast& e)
                 {
-                    std::string obj = std::any_cast<std::string>(command_pair_->second[i].source_);
-                    if (command_pair_->second[i].cond_)
+                    if (std::type_index(command_pair_->second[i].source_.type()) != std::type_index(typeid(void)))
                     {
-                        if (auto search = Params.params_map_.find(obj); search != Params.params_map_.end())
+                        std::string obj = std::any_cast<std::string>(command_pair_->second[i].source_);
+                        if (command_pair_->second[i].cond_)
                         {
-                            if (search->second < command_pair_->second[i].cond_->target_)
+                            if (auto search = Params.params_map_.find(obj); search != Params.params_map_.end())
                             {
-                                if (command_pair_->second[i].cond_->less_)
+                                if (search->second < command_pair_->second[i].cond_->target_)
                                 {
-                                    Data[i] = *command_pair_->second[i].cond_->less_;
+                                    if (command_pair_->second[i].cond_->less_)
+                                    {
+                                        Data[i] = *command_pair_->second[i].cond_->less_;
+                                    }
                                 }
-                            }
-                            else if (search->second > command_pair_->second[i].cond_->target_)
-                            {
-                                if (command_pair_->second[i].cond_->great_)
+                                else if (search->second > command_pair_->second[i].cond_->target_)
                                 {
-                                    Data[i] = *command_pair_->second[i].cond_->great_;
+                                    if (command_pair_->second[i].cond_->great_)
+                                    {
+                                        Data[i] = *command_pair_->second[i].cond_->great_;
+                                    }
                                 }
-                            }
-                            else
-                            {
-                                if (command_pair_->second[i].cond_->equal_)
+                                else
                                 {
-                                    Data[i] = *command_pair_->second[i].cond_->equal_;
+                                    if (command_pair_->second[i].cond_->equal_)
+                                    {
+                                        Data[i] = *command_pair_->second[i].cond_->equal_;
+                                    }
                                 }
                             }
                         }
-                    }
-                    else if (command_pair_->second[i].shift_)
-                    {
-                        if (auto search = Params.params_map_.find(obj); search != Params.params_map_.end())
+                        else if (command_pair_->second[i].shift_)
                         {
-                            Data[i] = command_pair_->second[i].shift_->dir_ == Shift::SHIFT_LEFT ?
-                                uint8_t(search->second << command_pair_->second[i].shift_->bits_) :
-                                uint8_t(search->second >> command_pair_->second[i].shift_->bits_);
-                        }
-                    }
-                    else
-                    {
-                        if (auto search = Params.params_map_.find(obj) && search != Params.params_map_.end())
-                        {
-                            Data[i] = uint8_t(search->second);
+                            if (auto search = Params.params_map_.find(obj); search != Params.params_map_.end())
+                            {
+                                Data[i] = command_pair_->second[i].shift_->dir_ == Shift::SHIFT_LEFT ?
+                                    uint8_t(search->second << command_pair_->second[i].shift_->bits_) :
+                                    uint8_t(search->second >> command_pair_->second[i].shift_->bits_);
+                            }
                         }
                         else
                         {
-                            // it is a RTR frame
-                            Data[i] = uint8_t('R');
-                            frameType = FRAME_REMOTE;
+                            auto search = Params.params_map_.find(obj);
+                            if (search != Params.params_map_.end())
+                            {
+                                Data[i] = uint8_t(search->second);
+                            }
+                            else
+                            {
+                                // it is a RTR frame
+                                Data[i] = uint8_t('R');
+                                frameType = FRAME_REMOTE;
+                            }
                         }
                     }
                 }

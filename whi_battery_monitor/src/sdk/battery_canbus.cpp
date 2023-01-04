@@ -54,14 +54,10 @@ void BatteryCanbus::request()
 			size_t len = sizeof(data);
 			if (frameType == Protocol::FRAME_REMOTE)
 			{
-				addr = protocol_->command_pair_->first;
 				len = 1;
 			}
 			bus_->write(addr, len, data.data());
 		}
-        // uint8_t data[1] = { 'R' }; // leave for on-site test
-		// bus_->write(device_addr_, sizeof(data), data);
-		// bus_->write(0x101, sizeof(data), data);
 	}
 }
 
@@ -109,7 +105,6 @@ void BatteryCanbus::threadReadCan()
 				params_.params_map_[param.first] = param.second.multiplier_ * value;
 			}
 
-			//uint16_t val = (uint16_t)((read[high_index_] << 8) | read[low_index_]); // leave for on-site test
 			if (pub_data_ && tf_broadcaster_)
 			{
 				// publish the data
