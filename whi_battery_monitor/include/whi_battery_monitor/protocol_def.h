@@ -19,6 +19,7 @@ Changelog:
 #include <memory>
 #include <string>
 #include <any>
+#include <typeindex>
 #include <yaml-cpp/yaml.h>
 
 struct OperatingParams
@@ -303,6 +304,19 @@ public:
         {
             return FRAME_NONE;
         }
+    }
+
+    static uint8_t getCommandSize(const std::array<CommandBit, 8>& Command)
+    {
+        uint8_t size = 0;
+        for (const auto& it : Command)
+        {
+            if (std::type_index(it.source_.type()) != std::type_index(typeid(void)))
+            {
+                ++size;
+            }
+        }
+        return size;
     }
 
 public:
