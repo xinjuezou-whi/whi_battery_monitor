@@ -23,12 +23,13 @@ Changelog:
 #include <vector>
 #include <any>
 #include <typeindex>
+#include <algorithm>
 #include <yaml-cpp/yaml.h>
 
 struct OperatingParams
 {
     OperatingParams() = default;
-    std::map<std::string, int32_t> params_map_;
+    std::map<std::string, int64_t> params_map_;
 };
 
 class Protocol
@@ -48,7 +49,7 @@ public:
         Shift() = default;
         enum { SHIFT_LEFT = 0, SHIFT_RIGHT };
         uint8_t bits_{ 0 };
-        uint8_t dir_{};
+        uint8_t dir_{ SHIFT_LEFT };
     };
 
     class StaticCommand
@@ -263,15 +264,19 @@ public:
                     }
 
                     auto bits = param["bits"];
-                    auto dir = param["shift_dir"].as<std::string>() == "left" ? Shift::SHIFT_LEFT : Shift::SHIFT_RIGHT;
                     for (const auto& it : bits)
                     {
                         FeebackBit feed;
                         feed.index_ = uint8_t(it.first.as<int>());
-                        feed.shift_.dir_ = dir;
                         feed.shift_.bits_ = uint8_t(it.second.as<int>());
                         feedback_map_->at(name).bits_.push_back(feed);
                     }
+                    // sort bits with ascending order for determining the sign of bit shift
+                    std::sort(feedback_map_->at(name).bits_.begin(), feedback_map_->at(name).bits_.end(),
+                        [](const FeebackBit& A, const FeebackBit& B)
+                        {
+                            return A.shift_.bits_ < B.shift_.bits_;
+                        });
                 }
 #ifdef DEBUG
                 for (const auto& param : feedback_map_)
