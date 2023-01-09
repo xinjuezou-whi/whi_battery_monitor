@@ -26,8 +26,6 @@ Changelog:
 #include <algorithm>
 #include <yaml-cpp/yaml.h>
 
-const char* VERSION = "WHI generic protocol 00.09";
-
 struct OperatingParams
 {
     OperatingParams() = default;
@@ -36,6 +34,9 @@ struct OperatingParams
 
 class Protocol
 {
+public:
+    const char* VERSION = "WHI generic protocol 00.09";
+
 public:
     struct Condition
     {
