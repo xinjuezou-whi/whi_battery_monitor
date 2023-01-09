@@ -1,6 +1,6 @@
 whi_battery_monitor:
   loop_hz: 50 # hz
-  frame_id: 'base_link'
+  frame_id: 'battery'
   data_topic: 'battery_data'
   charge_thresh: 20
   hardware: 'canbus'

@@ -58,6 +58,16 @@ void BatteryCanbus::request()
 			}
 			bus_->write(addr, len, data.data());
 		}
+
+		if (protocol_->static_commands_map_)
+		{
+			for (const auto& param : *(protocol_->static_commands_map_))
+			{
+				uint32_t addr = param.second.is_absolute_base_ ?
+					param.second.base_addr_ : param.second.base_addr_ + device_addr_;
+				bus_->write(addr, param.second.data_.size(), param.second.data_.data());
+			}
+		}
 	}
 }
 
@@ -68,9 +78,16 @@ void BatteryCanbus::publish(void* Data)
 	batData.header.frame_id = frame_id_;
 	batData.header.seq = seq_++;
 
-	int percent = *((int*)Data);
-	batData.percent = (uint16_t)percent;
-	batData.need_charge = percent < charge_thresh_ ? false : true;
+	auto params = (OperatingParams*)Data;
+	if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
+	{
+		batData.state = search->second > 0 ? 1 : 0;
+	}
+	if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
+	{
+		batData.soc = uint16_t(search->second);
+		batData.state = batData.soc < charge_thresh_ ? 2 : batData.state;
+	}
 	pub_data_->publish(batData);
 }
 
@@ -91,24 +108,29 @@ void BatteryCanbus::threadReadCan()
 	{
 		uint32_t id = 0;
 		uint8_t read[DATA_LEN] = { 0 };
-		if (bus_ && protocol_->feedback_pair_ &&
-			bus_->eventTriggered(id, read) >= DATA_LEN_MIN && (id - protocol_->feedback_pair_->first) == device_addr_)
+		if (bus_ && protocol_->feedback_map_ && bus_->eventTriggered(id, read) >= DATA_LEN_MIN)
 		{
-			for (const auto& param : protocol_->feedback_pair_->second)
+			for (const auto& param : *(protocol_->feedback_map_))
 			{
-				int value = 0;
-				for (const auto& bit : param.second.bits_)
+				uint32_t addr = param.second.is_absolute_base_ ?
+					param.second.base_addr_ : param.second.base_addr_ + device_addr_;
+				if (id == addr)
 				{
-					value |= bit.shift_.dir_ == Protocol::Shift::SHIFT_LEFT ?
-						uint8_t(read[bit.index_] << bit.shift_.bits_) : uint8_t(read[bit.index_] >> bit.shift_.bits_);
+					int16_t value = 0;
+					for (const auto& bit : param.second.bits_)
+					{
+						value |= bit.shift_.dir_ == Protocol::Shift::SHIFT_LEFT ?
+							uint8_t(read[bit.index_]) << bit.shift_.bits_ :
+							uint8_t(read[bit.index_]) >> bit.shift_.bits_;
+					}
+					params_.params_map_[param.first] = param.second.multiplier_ * value;
 				}
-				params_.params_map_[param.first] = param.second.multiplier_ * value;
 			}
 
 			if (pub_data_ && tf_broadcaster_)
 			{
 				// publish the data
-				publish(&params_.params_map_["read_soc"]);
+				publish(&params_);
 			}
 
 #ifdef DEBUG

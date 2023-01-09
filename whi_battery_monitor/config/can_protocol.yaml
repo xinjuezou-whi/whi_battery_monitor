@@ -2,9 +2,21 @@ base_addr_command: 0x00
 command:
   - bit: 0
     source: 'RTR'
-base_addr_feedback: 0x00
+static_commands:
+  - param: 'acquire_state'
+    data: [0x52]
+    base_addr: 0x100
+    absolute_base: true
 feedback:
+  - param: 'read_state'
+    base_addr: 0x100
+    absolute_base: true
+    shift_dir: 'left'
+    bits: { 2: 8, 3: 0 }
+    multiplier: 1.0
   - param: 'read_soc'
+    base_addr: 0x101
+    absolute_base: true
     shift_dir: 'left'
     bits: { 4: 8, 5: 0 }
     multiplier: 1.0

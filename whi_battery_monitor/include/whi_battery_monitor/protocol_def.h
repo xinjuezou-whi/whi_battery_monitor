@@ -12,12 +12,15 @@ All text above must be included in any redistribution.
 
 Changelog:
 2022-12-29: Initial version
-2022-xx-xx: xxx
+2023-01-08: extended with kinds of commands
+2023-01-09: multiple feedback params support
+2023-xx-xx: xxx
 ******************************************************************/
 #pragma once
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 #include <any>
 #include <typeindex>
 #include <yaml-cpp/yaml.h>
@@ -46,6 +49,21 @@ public:
         enum { SHIFT_LEFT = 0, SHIFT_RIGHT };
         uint8_t bits_{ 0 };
         uint8_t dir_{};
+    };
+
+    class StaticCommand
+    {
+    public:
+        StaticCommand() = default;
+        ~StaticCommand() = default;
+
+    public:
+        std::string name_;
+        std::vector<uint8_t> data_;
+        uint32_t base_addr_{ 0 };
+        bool is_absolute_base_{ false };
+        std::map<std::string, uint8_t> variables_map_;
+        uint16_t delay_{ 0 };
     };
 
     class CommandBit
@@ -78,6 +96,8 @@ public:
         ~FeedbackParam() = default;
 
     public:
+        uint32_t base_addr_{ 0 };
+        bool is_absolute_base_{ false };
         std::vector<FeebackBit> bits_;
         double multiplier_{ 1.0 };
     };
@@ -89,11 +109,57 @@ public:
 	~Protocol() = default;
 
 public:
+    using StaticCommandList = std::vector<StaticCommand>;
+    using StaticCommandMap = std::map<std::string, StaticCommand>;
+    using CommandPair = std::pair<uint32_t, std::array<CommandBit, 8>>;
+    using FeedbackMap = std::map<std::string, FeedbackParam>;
+
+public:
     void parseProtocol(const std::string& ProtocolConfig)
     {
         try
         {
             YAML::Node node = YAML::LoadFile(ProtocolConfig);
+
+            // init commands
+            loadStaticCommandsList(node, "init_commands", init_commands_list_);
+
+            // deativate commands
+            loadStaticCommandsList(node, "deactivate_commands", deactivate_commands_list_);
+
+            // static commands
+            if (node["static_commands"])
+            {
+                static_commands_map_ = std::make_unique<StaticCommandMap>();
+
+                const auto& commands = node["static_commands"];
+                for (const auto& command : commands)
+                {
+                    std::string name = command["param"].as<std::string>();
+                    static_commands_map_->emplace(name, StaticCommand());
+                    static_commands_map_->at(name).name_ = name;
+                    for (const auto& it : command["data"])
+                    {
+                        static_commands_map_->at(name).data_.push_back(uint8_t(it.as<int>()));
+                    }
+                    static_commands_map_->at(name).base_addr_ = command["base_addr"].as<uint32_t>();
+                    static_commands_map_->at(name).is_absolute_base_ = command["absolute_base"].as<bool>();
+                    const auto& variables = command["variables"];
+                    if (variables)
+                    {
+                        for (const auto& it : variables)
+                        {
+                            static_commands_map_->at(name).variables_map_.emplace(
+                                std::make_pair(it.second.as<std::string>(), uint8_t(it.first.as<int>())));
+                        }
+                    }
+                    const auto& delay = command["delay"];
+                    if (delay)
+                    {
+                        static_commands_map_->at(name).delay_ = uint8_t(1000 * delay.as<int>());
+                    }
+                }
+            }
 
             // command
             if (node["command"])
@@ -179,20 +245,21 @@ public:
             // feedback
             if (node["feedback"])
             {
-                feedback_pair_ = std::make_unique<FeedbackPair>();
-
-                feedback_pair_->first = node["base_addr_feedback"] ? node["base_addr_feedback"].as<uint32_t>() : 0x00;
+                feedback_map_ = std::make_unique<FeedbackMap>();
 
                 const auto& feedback = node["feedback"];
                 for (const auto& param : feedback)
                 {
                     auto name = param["param"].as<std::string>();
-                    feedback_pair_->second.emplace(std::make_pair(name, FeedbackParam()));
+                    feedback_map_->emplace(std::make_pair(name, FeedbackParam()));
+
+                    feedback_map_->at(name).base_addr_ = param["base_addr"].as<uint32_t>();
+                    feedback_map_->at(name).is_absolute_base_ = param["absolute_base"].as<bool>();
 
                     const auto& multiplier = param["multiplier"];
                     if (multiplier)
                     {
-                        feedback_pair_->second[name].multiplier_ = multiplier.as<double>();
+                        feedback_map_->at(name).multiplier_ = multiplier.as<double>();
                     }
 
                     auto bits = param["bits"];
@@ -203,12 +270,11 @@ public:
                         feed.index_ = uint8_t(it.first.as<int>());
                         feed.shift_.dir_ = dir;
                         feed.shift_.bits_ = uint8_t(it.second.as<int>());
-                        feedback_pair_->second[name].bits_.push_back(feed);
+                        feedback_map_->at(name).bits_.push_back(feed);
                     }
                 }
 #ifdef DEBUG
-                std::cout << "feedback base addr " << std::to_string(feedback_pair_->first) << std::endl;
-                for (const auto& param : feedback_pair_->second)
+                for (const auto& param : feedback_map_)
                 {
                     std::cout << "feedback param " << param.first << " with bit index ";
                     for (const auto& bit : param.second)
@@ -319,9 +385,47 @@ public:
         return size;
     }
 
+protected:
+    static void loadStaticCommandsList(const YAML::Node& Node, const std::string& Key,
+        std::unique_ptr<StaticCommandList>& List)
+    {
+        if (Node[Key])
+        {
+            List = std::make_unique<StaticCommandList>();
+
+            const auto& commands = Node[Key];
+            for (const auto& command : commands)
+            {
+                List->push_back(StaticCommand());
+                List->back().name_ = command["param"].as<std::string>();
+                for (const auto& it : command["data"])
+                {
+                    List->back().data_.push_back(uint8_t(it.as<int>()));
+                }
+                List->back().base_addr_ = command["base_addr"].as<uint32_t>();
+                List->back().is_absolute_base_ = command["absolute_base"].as<bool>();
+                const auto& variables = command["variables"];
+                if (variables)
+                {
+                    for (const auto& it : variables)
+                    {
+                        List->back().variables_map_.emplace(
+                            std::make_pair(it.second.as<std::string>(), uint8_t(it.first.as<int>())));
+                    }
+                }
+                const auto& delay = command["delay"];
+                if (delay)
+                {
+                    List->back().delay_ = uint8_t(1000 * delay.as<int>());
+                }
+            }
+        }
+    }
+
 public:
-    using CommandPair = std::pair<uint32_t, std::array<CommandBit, 8>>;
-    using FeedbackPair = std::pair<uint32_t, std::map<std::string, FeedbackParam>>;
+    std::unique_ptr<StaticCommandList> init_commands_list_{ nullptr };
+    std::unique_ptr<StaticCommandList> deactivate_commands_list_{ nullptr };
+    std::unique_ptr<StaticCommandMap> static_commands_map_{ nullptr };
     std::unique_ptr<CommandPair> command_pair_{ nullptr };
-    std::unique_ptr<FeedbackPair> feedback_pair_{ nullptr };
+    std::unique_ptr<FeedbackMap> feedback_map_{ nullptr };
 };
