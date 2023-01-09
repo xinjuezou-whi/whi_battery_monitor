@@ -26,6 +26,8 @@ Changelog:
 #include <algorithm>
 #include <yaml-cpp/yaml.h>
 
+const char* VERSION = "WHI generic protocol 00.09";
+
 struct OperatingParams
 {
     OperatingParams() = default;
