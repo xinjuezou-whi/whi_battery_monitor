@@ -35,7 +35,7 @@ struct OperatingParams
 class Protocol
 {
 public:
-    const char* VERSION = "WHI generic protocol 00.09";
+    const char* VERSION = "WHI generic protocol 00.11";
 
 public:
     struct Condition
@@ -70,23 +70,24 @@ public:
         uint16_t delay_{ 0 };
     };
 
-    class CommandBit
+    class CommandByte
     {
     public:
-        CommandBit() = default;
-        ~CommandBit() = default;
+        CommandByte() = default;
+        ~CommandByte() = default;
 
     public:
         std::any source_;
         std::shared_ptr<Condition> cond_{ nullptr };
         std::shared_ptr<Shift> shift_{ nullptr };
+        bool is_absolute_{ false };
     };
 
-    class FeebackBit
+    class FeebackByte
     {
     public:
-        FeebackBit() = default;
-        ~FeebackBit() = default;
+        FeebackByte() = default;
+        ~FeebackByte() = default;
 
     public:
         uint8_t index_{ 0 };
@@ -102,8 +103,9 @@ public:
     public:
         uint32_t base_addr_{ 0 };
         bool is_absolute_base_{ false };
-        std::vector<FeebackBit> bits_;
+        std::vector<FeebackByte> bytes_;
         double multiplier_{ 1.0 };
+        double additioner_{ 0.0 };
     };
 
     enum Type { FRAME_DATA = 0, FRAME_REMOTE, FRAME_NONE };
@@ -115,7 +117,7 @@ public:
 public:
     using StaticCommandList = std::vector<StaticCommand>;
     using StaticCommandMap = std::map<std::string, StaticCommand>;
-    using CommandPair = std::pair<uint32_t, std::array<CommandBit, 8>>;
+    using CommandPair = std::pair<uint32_t, std::array<CommandByte, 8>>;
     using FeedbackMap = std::map<std::string, FeedbackParam>;
 
 public:
@@ -174,7 +176,7 @@ public:
                 const auto& command = node["command"];
                 for (const auto& data : command)
                 {
-                    int index = data["bit"].as<int>();
+                    int index = data["byte"].as<int>();
                     try
                     {
                         command_pair_->second[index].source_ = uint8_t(data["source"].as<int>());
@@ -243,6 +245,11 @@ public:
                             " shift bits " << std::to_string(command_pair_->second[index].shift_->bits_) << std::endl;
 #endif
                     }
+                    const auto& absolute = data["absolute_value"];
+                    if (absolute)
+                    {
+                        command_pair_->second[index].is_absolute_ = absolute.as<bool>();
+                    }
                 }
             }
 
@@ -265,18 +272,23 @@ public:
                     {
                         feedback_map_->at(name).multiplier_ = multiplier.as<double>();
                     }
-
-                    auto bits = param["bits"];
-                    for (const auto& it : bits)
+                    const auto& additioner = param["additioner"];
+                    if (additioner)
                     {
-                        FeebackBit feed;
+                        feedback_map_->at(name).additioner_ = additioner.as<double>();
+                    }
+
+                    auto bytes = param["bytes"];
+                    for (const auto& it : bytes)
+                    {
+                        FeebackByte feed;
                         feed.index_ = uint8_t(it.first.as<int>());
                         feed.shift_.bits_ = uint8_t(it.second.as<int>());
-                        feedback_map_->at(name).bits_.push_back(feed);
+                        feedback_map_->at(name).bytes_.push_back(feed);
                     }
-                    // sort bits with ascending order for determining the sign of bit shift
-                    std::sort(feedback_map_->at(name).bits_.begin(), feedback_map_->at(name).bits_.end(),
-                        [](const FeebackBit& A, const FeebackBit& B)
+                    // sort bytes with ascending order for determining the sign of bit shift
+                    std::sort(feedback_map_->at(name).bytes_.begin(), feedback_map_->at(name).bytes_.end(),
+                        [](const FeebackByte& A, const FeebackByte& B)
                         {
                             return A.shift_.bits_ < B.shift_.bits_;
                         });
@@ -349,9 +361,10 @@ public:
                         {
                             if (auto search = Params.params_map_.find(obj); search != Params.params_map_.end())
                             {
+                                auto value = command_pair_->second[i].is_absolute_ ? abs(search->second) : search->second;
                                 Data[i] = command_pair_->second[i].shift_->dir_ == Shift::SHIFT_LEFT ?
-                                    uint8_t(search->second << command_pair_->second[i].shift_->bits_) :
-                                    uint8_t(search->second >> command_pair_->second[i].shift_->bits_);
+                                    uint8_t(value << command_pair_->second[i].shift_->bits_) :
+                                    uint8_t(value >> command_pair_->second[i].shift_->bits_);
                             }
                         }
                         else
@@ -380,7 +393,7 @@ public:
         }
     }
 
-    static uint8_t getCommandSize(const std::array<CommandBit, 8>& Command)
+    static uint8_t getCommandSize(const std::array<CommandByte, 8>& Command)
     {
         uint8_t size = 0;
         for (const auto& it : Command)

@@ -117,16 +117,17 @@ void BatteryCanbus::threadReadCan()
 				if (id == addr)
 				{
 					int16_t value = 0;
-					size_t count = param.second.bits_.size();
+					size_t count = param.second.bytes_.size();
 					for (size_t i = 0; i < count - 1; ++i)
 					{
-						value |= uint8_t(read[param.second.bits_[i].index_]) <<
-							param.second.bits_[i].shift_.bits_;
+						value |= uint8_t(read[param.second.bytes_[i].index_]) <<
+							param.second.bytes_[i].shift_.bits_;
 					}
-					value |= int8_t(read[param.second.bits_[count - 1].index_]) <<
-						param.second.bits_[count - 1].shift_.bits_;
+					value |= int8_t(read[param.second.bytes_[count - 1].index_]) <<
+						param.second.bytes_[count - 1].shift_.bits_;
 
-					params_.params_map_[param.first] = param.second.multiplier_ * value;
+					value = value * param.second.multiplier_ + param.second.additioner_;
+					params_.params_map_[param.first] = value;
 				}
 			}
 
