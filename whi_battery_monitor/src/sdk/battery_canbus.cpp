@@ -86,6 +86,7 @@ void BatteryCanbus::publish(void* Data)
 	if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
 	{
 		batData.soc = uint16_t(search->second);
+		batData.soc = batData.soc > 110 ? 110 : batData.soc;
 		batData.state = batData.soc < charge_thresh_ ? 2 : batData.state;
 	}
 	pub_data_->publish(batData);
