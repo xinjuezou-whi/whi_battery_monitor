@@ -30,20 +30,20 @@ namespace whi_motion_interface
         std::string frameId;
         std::string dataTopic;
         int chargeThresh;
-        node_handle_->param("/whi_battery_monitor/frame_id", frameId, std::string("base_link"));
-        node_handle_->param("/whi_battery_monitor/data_topic", dataTopic, std::string("battery_data"));
-        node_handle_->param("/whi_battery_monitor/charge_thresh", chargeThresh, 20);
+        node_handle_->param("whi_battery_monitor/frame_id", frameId, std::string("base_link"));
+        node_handle_->param("whi_battery_monitor/data_topic", dataTopic, std::string("battery_data"));
+        node_handle_->param("whi_battery_monitor/charge_thresh", chargeThresh, 20);
 
         std::string hardwareStr;
-        node_handle_->param("/whi_battery_monitor/hardware", hardwareStr, std::string(hardware[ON_BOARD]));
+        node_handle_->param("whi_battery_monitor/hardware", hardwareStr, std::string(hardware[ON_BOARD]));
         if (hardwareStr == hardware[CAN_BUS])
         {
             std::string busAddr;
             int deviceAddr = 0;
             std::string protocolConfig;
-            node_handle_->param("/whi_battery_monitor/canbus/bus_addr", busAddr, std::string("can0"));
-            node_handle_->param("/whi_battery_monitor/canbus/device_addr", deviceAddr, 0);
-            node_handle_->param("/whi_battery_monitor/canbus/protocol_config", protocolConfig, std::string());
+            node_handle_->param("whi_battery_monitor/canbus/bus_addr", busAddr, std::string("can0"));
+            node_handle_->param("whi_battery_monitor/canbus/device_addr", deviceAddr, 0);
+            node_handle_->param("whi_battery_monitor/canbus/protocol_config", protocolConfig, std::string());
 
             battery_inst_ = std::make_unique<BatteryCanbus>(node_handle_, busAddr, deviceAddr);
             battery_inst_->parseProtocol(protocolConfig);
@@ -56,7 +56,7 @@ namespace whi_motion_interface
         battery_inst_->setPublishParams(frameId, dataTopic);
 
         // spinner
-        node_handle_->param("/whi_battery_monitor/loop_hz", loop_hz_, 10.0);
+        node_handle_->param("whi_battery_monitor/loop_hz", loop_hz_, 10.0);
         ros::Duration updateFreq = ros::Duration(1.0 / loop_hz_);
         non_realtime_loop_ = std::make_unique<ros::Timer>(node_handle_->createTimer(updateFreq, std::bind(&BatteryMonitor::update, this, std::placeholders::_1)));
     }
