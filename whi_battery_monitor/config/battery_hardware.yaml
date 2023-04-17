@@ -1,10 +1,10 @@
 whi_battery_monitor:
   loop_hz: 50 # hz
-  frame_id: 'battery'
-  data_topic: 'battery_data'
+  frame_id: $(arg robot_name)/battery
+  data_topic: battery_data
   charge_thresh: 20
-  hardware: 'canbus'
+  hardware: canbus
   canbus:
-    protocol_config: '/home/whi/catkin_workspace/src/whi_battery_monitor/config/can_protocol.yaml'
+    protocol_config: /home/whi/catkin_workspace/src/whi_battery_monitor/config/can_protocol.yaml
     bus_addr: can0
     device_addr: 0x101
