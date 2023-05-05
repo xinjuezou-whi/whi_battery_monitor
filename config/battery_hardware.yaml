@@ -3,6 +3,11 @@ whi_battery_monitor:
   frame_id: $(arg robot_name)/battery
   data_topic: battery_data
   charge_thresh: 20
+  ready_thresh: 80
+  full_thresh: 100
+  charger_handshake: false
+  coarse_pose: [0.0, 0.0, 0.0] # [x, y, yaw]
+  buffer_pose: [0.0, 0.0, 0.0] # [x, y, yaw]
   hardware: canbus
   canbus:
     protocol_config: /home/whi/catkin_workspace/src/whi_battery_monitor/config/can_protocol.yaml

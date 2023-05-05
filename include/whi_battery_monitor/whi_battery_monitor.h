@@ -16,6 +16,7 @@ Changelog:
 ******************************************************************/
 #pragma once
 #include "battery_base.h"
+#include <geometry_msgs/PoseStamped.h>
 
 namespace whi_motion_interface
 {
@@ -39,5 +40,8 @@ namespace whi_motion_interface
         ros::Duration elapsed_time_;
         double loop_hz_{ 10.0 };
         std::unique_ptr<BetteryBase> battery_inst_{ nullptr };
+        bool charger_handshake_{ true };
+        geometry_msgs::Pose coarse_goal_;
+        geometry_msgs::Pose buffer_goal_;
     };
 }

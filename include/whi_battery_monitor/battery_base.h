@@ -32,9 +32,11 @@ public:
 	virtual ~BetteryBase() = default;
 
 public:
-	void setChargeThresh(uint16_t Thresh)
+	void setChargeThresh(uint16_t Charge, uint16_t Ready, uint16_t Full)
 	{
-		charge_thresh_ = Thresh;
+		charge_thresh_ = Charge;
+		ready_thresh_ = Ready;
+		full_thresh_ = Full;
 	};
 
 	void setPublishParams(const std::string& FrameId, const std::string& DataTopic)
@@ -55,6 +57,8 @@ protected:
 	std::string frame_id_{ "base_link" };
 	std::string data_topic_{ "battery_data" };
 	uint16_t charge_thresh_{ 20 };
+	uint16_t ready_thresh_{ 80 };
+	uint16_t full_thresh_{ 100 };
 	std::unique_ptr<ros::Publisher> pub_data_{ nullptr };
 	std::unique_ptr<tf::TransformBroadcaster> tf_broadcaster_{ nullptr };
 	uint32_t seq_{ 0 };
