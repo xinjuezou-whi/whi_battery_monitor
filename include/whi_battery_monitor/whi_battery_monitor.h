@@ -16,7 +16,11 @@ Changelog:
 ******************************************************************/
 #pragma once
 #include "battery_base.h"
+
 #include <geometry_msgs/PoseStamped.h>
+#include <move_base_msgs/MoveBaseAction.h>
+#include <move_base_msgs/MoveBaseActionGoal.h>
+#include <actionlib/client/simple_action_client.h>
 
 namespace whi_motion_interface
 {
@@ -33,6 +37,18 @@ namespace whi_motion_interface
     protected:
         void init();
         void update(const ros::TimerEvent& Event);
+        void handleAutoCharge(int16_t Soc);
+        void setMoveBaseGoal(const geometry_msgs::Pose* Goal, bool Block);
+        void callbackMoveBaseGoalDone(const actionlib::SimpleClientGoalState& State,
+            const move_base_msgs::MoveBaseResultConstPtr& Result);
+	    void callbackMoveBaseGoalActive();
+	    void callbackMoveBaseGoalFeedback(const move_base_msgs::MoveBaseFeedbackConstPtr& Feedback);
+        void setMotionIfGoal(); // TODO
+        void callbackMotionIfGoalDone(const actionlib::SimpleClientGoalState& State,
+            const move_base_msgs::MoveBaseResultConstPtr& Result); // TODO
+	    void callbackMotionIfGoalActive();
+	    void callbackMotionIfGoalFeedback(const move_base_msgs::MoveBaseFeedbackConstPtr& Feedback); // TODO
+        void subCallbackCurrentGoal(const geometry_msgs::PoseStamped::ConstPtr& Goal);
 
     protected:
         std::shared_ptr<ros::NodeHandle> node_handle_{ nullptr };
@@ -40,8 +56,18 @@ namespace whi_motion_interface
         ros::Duration elapsed_time_;
         double loop_hz_{ 10.0 };
         std::unique_ptr<BetteryBase> battery_inst_{ nullptr };
+        std::string owner_;
+        int state_{ whi_interfaces::WhiBattery::STA_NORMAL };
+        bool auto_charge_active_{ true };
         bool charger_handshake_{ true };
+        int charge_thresh_{ 20 };
+        int ready_thresh_{ 80 };
+        int full_thresh_{ 100 };
         geometry_msgs::Pose coarse_goal_;
         geometry_msgs::Pose buffer_goal_;
+        using MoveBaseClient = actionlib::SimpleActionClient<move_base_msgs::MoveBaseAction>;
+	    std::unique_ptr<MoveBaseClient> movebase_client_{ nullptr };
+        std::unique_ptr<MoveBaseClient> motion_interface_client_{ nullptr };
+        std::unique_ptr<ros::Subscriber> sub_current_goal_{ nullptr };
     };
 }

@@ -20,6 +20,7 @@ Changelog:
 
 #include <string>
 #include <memory>
+#include <mutex>
 
 #include "whi_interfaces/WhiBattery.h"
 
@@ -51,6 +52,7 @@ public:
 	virtual void request() = 0;
 	virtual void publish(void* Data) = 0;
 	virtual void parseProtocol(const std::string& ProtocolConfig) = 0;
+	virtual int16_t readSoc() = 0;
 
 protected:
 	std::shared_ptr<ros::NodeHandle> node_handle_{ nullptr };
@@ -62,4 +64,5 @@ protected:
 	std::unique_ptr<ros::Publisher> pub_data_{ nullptr };
 	std::unique_ptr<tf::TransformBroadcaster> tf_broadcaster_{ nullptr };
 	uint32_t seq_{ 0 };
+	std::mutex soc_mtx_;
 };

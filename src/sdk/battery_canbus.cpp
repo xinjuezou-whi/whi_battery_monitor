@@ -81,13 +81,15 @@ void BatteryCanbus::publish(void* Data)
 	auto params = (OperatingParams*)Data;
 	if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
 	{
-		batData.state = search->second > 0 ? 1 : 0;
+		batData.state = search->second > 0 ?
+			whi_interfaces::WhiBattery::STA_CHARGING : whi_interfaces::WhiBattery::STA_NORMAL;
 	}
 	if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
 	{
 		batData.soc = uint16_t(search->second);
 		batData.soc = batData.soc > 110 ? 110 : batData.soc;
-		batData.state = batData.soc < charge_thresh_ ? 2 : batData.state;
+		batData.state = batData.soc < charge_thresh_ ?
+			whi_interfaces::WhiBattery::STA_NEED_CHARGING : batData.state;
 	}
 	pub_data_->publish(batData);
 }
@@ -97,6 +99,19 @@ void BatteryCanbus::parseProtocol(const std::string& ProtocolConfig)
 	if (bus_)
 	{
 		protocol_->parseProtocol(ProtocolConfig);
+	}
+}
+
+int16_t BatteryCanbus::readSoc()
+{
+	std::lock_guard<std::mutex> lock(soc_mtx_);
+	if (auto search = params_.params_map_.find("read_soc"); search != params_.params_map_.end())
+	{
+		return search->second;
+	}
+	else
+	{
+		return -1;
 	}
 }
 
@@ -128,7 +143,11 @@ void BatteryCanbus::threadReadCan()
 						param.second.bytes_[count - 1].shift_.bits_;
 
 					value = value * param.second.multiplier_ + param.second.additioner_;
-					params_.params_map_[param.first] = value;
+					{
+						std::lock_guard<std::mutex> lock(soc_mtx_);
+						params_.params_map_[param.first] = value;
+					}
+					
 				}
 			}
 

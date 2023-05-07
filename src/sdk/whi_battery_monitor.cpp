@@ -30,17 +30,22 @@ namespace whi_motion_interface
 
     void BatteryMonitor::init()
     {
+        node_handle_->param("whi_battery_monitor/owner", owner_, std::string(""));
+        if (owner_.size() == 1)
+        {
+            // to avoid the known issue of param server, which will attempt to
+            // set the string type param to None if its value is empty
+            owner_.pop_back();
+        }
+
         // drivers
         std::string frameId;
         std::string dataTopic;
-        int chargeThresh;
-        int readyThresh;
-        int fullThresh;
         node_handle_->param("whi_battery_monitor/frame_id", frameId, std::string("base_link"));
         node_handle_->param("whi_battery_monitor/data_topic", dataTopic, std::string("battery_data"));
-        node_handle_->param("whi_battery_monitor/charge_thresh", chargeThresh, 20);
-        node_handle_->param("whi_battery_monitor/ready_thresh", readyThresh, 80);
-        node_handle_->param("whi_battery_monitor/full_thresh", fullThresh, 100);
+        node_handle_->param("whi_battery_monitor/charge_thresh", charge_thresh_, 20);
+        node_handle_->param("whi_battery_monitor/ready_thresh", ready_thresh_, 80);
+        node_handle_->param("whi_battery_monitor/full_thresh", full_thresh_, 100);
 
         std::string hardwareStr;
         node_handle_->param("whi_battery_monitor/hardware", hardwareStr, std::string(hardware[ON_BOARD]));
@@ -55,7 +60,8 @@ namespace whi_motion_interface
 
             battery_inst_ = std::make_unique<BatteryCanbus>(node_handle_, busAddr, deviceAddr);
             battery_inst_->parseProtocol(protocolConfig);
-            battery_inst_->setChargeThresh((uint16_t)(chargeThresh), (uint16_t)(readyThresh), (uint16_t)(fullThresh));
+            battery_inst_->setChargeThresh((uint16_t)(charge_thresh_), (uint16_t)(ready_thresh_),
+                (uint16_t)(full_thresh_));
         }
         else
         {
@@ -64,60 +70,222 @@ namespace whi_motion_interface
         battery_inst_->setPublishParams(frameId, dataTopic);
 
         // auto charge mechanism
-        std::vector<double> coarseList;
-        std::vector<double> bufferList;
-        if (!node_handle_->getParam("whi_battery_monitor/coarse_pose", coarseList))
+        node_handle_->param("whi_battery_monitor/auto_charge/enabled", auto_charge_active_, true);
+        if (auto_charge_active_)
         {
-            coarseList.resize(3);
-        }
-        else
-        {
-            if (coarseList.size() < 3)
+            std::vector<double> coarseList;
+            std::vector<double> bufferList;
+            if (!node_handle_->getParam("whi_battery_monitor/coarse_pose", coarseList))
             {
                 coarseList.resize(3);
             }
-        }
-        if (!node_handle_->getParam("whi_battery_monitor/buffer_pose", bufferList))
-        {
-            for (size_t i = 0; i < 2; ++i)
+            else
             {
-                bufferList.push_back(0.5 + coarseList[i]); // offet 0.5m
+                if (coarseList.size() < 3)
+                {
+                    coarseList.resize(3);
+                }
             }
-            bufferList.push_back(coarseList[2]);
-        }
-        else
-        {
-            if (bufferList.size() < 2)
+            if (!node_handle_->getParam("whi_battery_monitor/buffer_pose", bufferList))
             {
-                bufferList.push_back(0.5 + coarseList[1]);
+                for (size_t i = 0; i < 2; ++i)
+                {
+                    bufferList.push_back(0.5 + coarseList[i]); // offet 0.5m
+                }
                 bufferList.push_back(coarseList[2]);
             }
             else
             {
-                bufferList.push_back(coarseList[2]);
+                if (bufferList.size() < 2)
+                {
+                    bufferList.push_back(0.5 + coarseList[1]);
+                    bufferList.push_back(coarseList[2]);
+                }
+                else
+                {
+                    bufferList.push_back(coarseList[2]);
+                }
             }
+            coarse_goal_.position.x = coarseList[0];
+            coarse_goal_.position.y = coarseList[1];
+            coarse_goal_.position.z = 1.0;
+            buffer_goal_.position.x = bufferList[0];
+            buffer_goal_.position.y = bufferList[1];
+            buffer_goal_.position.z = 1.0;
+            tf2::Quaternion orientation;
+		    orientation.setRPY(0.0, 0.0, angles::from_degrees(coarseList[2]));
+            coarse_goal_.orientation = tf2::toMsg(orientation);
+            orientation.setRPY(0.0, 0.0, angles::from_degrees(bufferList[2]));
+            buffer_goal_.orientation = tf2::toMsg(orientation);
+
+            sub_current_goal_ = std::make_unique<ros::Subscriber>(node_handle_->subscribe<geometry_msgs::PoseStamped>(
+			    "current_goal", 10, std::bind(&BatteryMonitor::subCallbackCurrentGoal, this, std::placeholders::_1)));
         }
-        coarse_goal_.position.x = coarseList[0];
-        coarse_goal_.position.y = coarseList[1];
-        coarse_goal_.position.z = 1.0;
-        buffer_goal_.position.x = bufferList[0];
-        buffer_goal_.position.y = bufferList[1];
-        buffer_goal_.position.z = 1.0;
-        tf2::Quaternion orientation;
-		orientation.setRPY(0.0, 0.0, angles::from_degrees(coarseList[2]));
-        coarse_goal_.orientation = tf2::toMsg(orientation);
-        orientation.setRPY(0.0, 0.0, angles::from_degrees(bufferList[2]));
-        buffer_goal_.orientation = tf2::toMsg(orientation);
 
         // spinner
         node_handle_->param("whi_battery_monitor/loop_hz", loop_hz_, 10.0);
         ros::Duration updateFreq = ros::Duration(1.0 / loop_hz_);
-        non_realtime_loop_ = std::make_unique<ros::Timer>(node_handle_->createTimer(updateFreq, std::bind(&BatteryMonitor::update, this, std::placeholders::_1)));
+        non_realtime_loop_ = std::make_unique<ros::Timer>(
+            node_handle_->createTimer(updateFreq, std::bind(&BatteryMonitor::update, this, std::placeholders::_1)));
     }
 
     void BatteryMonitor::update(const ros::TimerEvent& Event)
     {
         elapsed_time_ = ros::Duration(Event.current_real - Event.last_real);
         battery_inst_->request();
+        handleAutoCharge(battery_inst_->readSoc());
+    }
+
+    void BatteryMonitor::handleAutoCharge(int16_t Soc)
+    {
+        if (auto_charge_active_)
+        {
+            if (Soc > 0 && Soc <= charge_thresh_)
+            {
+                if (state_ == whi_interfaces::WhiBattery::STA_NORMAL)
+                {
+                    if (charger_handshake_)
+                    {
+                        // send msg for requesting charger
+                    }
+                    else
+                    {
+                        setMoveBaseGoal(&coarse_goal_, true);
+                    }
+
+                    state_ = whi_interfaces::WhiBattery::STA_CHARGING;
+                }
+            }
+            else if (Soc >= ready_thresh_ && Soc < full_thresh_)
+            {
+                if (state_ == whi_interfaces::WhiBattery::STA_CHARGING)
+                {
+                    setMoveBaseGoal(nullptr, false);
+
+                    state_ = whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK;
+                }
+            }
+            else if (Soc >= full_thresh_)
+            {
+                if (state_ == whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK)
+                {
+                    if (charger_handshake_)
+                    {
+                        // send msg for cancelling charger
+                    }
+                    else
+                    {
+                        setMoveBaseGoal(&buffer_goal_, false);
+                    }
+
+                    state_ = whi_interfaces::WhiBattery::STA_NORMAL;
+                }
+            }
+        }
+    }
+
+    void BatteryMonitor::setMoveBaseGoal(const geometry_msgs::Pose* Goal, bool Block)
+    {
+        if (!movebase_client_)
+        {
+            movebase_client_ = std::make_unique<MoveBaseClient>(owner_ + "move_base", true);
+        }
+
+        // wait for the action server to come up
+        ROS_INFO("Waiting for the move_base action server to come up");
+	    while (!movebase_client_->waitForServer(ros::Duration(1.0)))
+	    {
+		    printf("can't set the goal to move_base, please check if the action server is on\n");
+		    return;
+	    }
+
+        move_base_msgs::MoveBaseGoal goalMsg;
+        if (Goal)
+        {
+            goalMsg.target_pose.header.frame_id = Block ? "block" : "unblock";
+        }
+	    else
+        {
+            goalMsg.target_pose.header.frame_id = Block ? "block_only" : "unblock_only";
+        }
+	    goalMsg.target_pose.header.stamp = ros::Time::now();
+	    goalMsg.target_pose.pose = *Goal;
+
+	    movebase_client_->sendGoal(goalMsg,
+            std::bind(&BatteryMonitor::callbackMoveBaseGoalDone, this, std::placeholders::_1, std::placeholders::_2),
+		    std::bind(&BatteryMonitor::callbackMoveBaseGoalActive, this),
+		    std::bind(&BatteryMonitor::callbackMoveBaseGoalFeedback, this, std::placeholders::_1));
+    }
+
+    void BatteryMonitor::callbackMoveBaseGoalDone(const actionlib::SimpleClientGoalState& State,
+        const move_base_msgs::MoveBaseResultConstPtr& Result)
+    {
+#ifdef DEBUG
+	    std::cout << "goal state " << std::to_string(State.state_) << std::endl;
+#endif
+        if (state_ == whi_interfaces::WhiBattery::STA_CHARGING)
+        {
+            if (State.state_ == actionlib::SimpleClientGoalState::SUCCEEDED)
+            {
+                setMotionIfGoal();
+            }
+            else if (State.state_ == actionlib::SimpleClientGoalState::ABORTED)
+            {
+                if (charger_handshake_)
+                {
+                    // send msg for cancelling charger
+                }
+
+                state_ = whi_interfaces::WhiBattery::STA_NORMAL;
+            }
+        }
+    }
+
+    void BatteryMonitor::callbackMoveBaseGoalActive()
+    {
+
+    }
+
+    void BatteryMonitor::callbackMoveBaseGoalFeedback(const move_base_msgs::MoveBaseFeedbackConstPtr& Feedback)
+    {
+
+    }
+
+    void BatteryMonitor::setMotionIfGoal()
+    {
+        // TODO
+        if (!motion_interface_client_)
+        {
+            motion_interface_client_ = std::make_unique<MoveBaseClient>(owner_ + "motion_interface", true);
+        }
+    }
+
+    void BatteryMonitor::callbackMotionIfGoalDone(const actionlib::SimpleClientGoalState& State,
+            const move_base_msgs::MoveBaseResultConstPtr& Result)
+    {
+        // TODO
+    }
+	
+    void BatteryMonitor::callbackMotionIfGoalActive()
+    {
+
+    }
+	
+    void BatteryMonitor::callbackMotionIfGoalFeedback(const move_base_msgs::MoveBaseFeedbackConstPtr& Feedback)
+    {
+
+    }
+
+    void BatteryMonitor::subCallbackCurrentGoal(const geometry_msgs::PoseStamped::ConstPtr& Goal)
+    {
+        if (Goal->pose != coarse_goal_ && state_ == whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK)
+        {
+            if (charger_handshake_)
+            {
+                // send msg for cancelling charger
+            }
+
+            state_ = whi_interfaces::WhiBattery::STA_NORMAL;
+        }
     }
 }
