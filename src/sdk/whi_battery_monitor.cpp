@@ -202,16 +202,16 @@ namespace whi_motion_interface
 	    }
 
         move_base_msgs::MoveBaseGoal goalMsg;
+        goalMsg.target_pose.header.stamp = ros::Time::now();
         if (Goal)
         {
+            goalMsg.target_pose.pose = *Goal;
             goalMsg.target_pose.header.frame_id = Block ? "block" : "unblock";
         }
 	    else
         {
             goalMsg.target_pose.header.frame_id = Block ? "block_only" : "unblock_only";
         }
-	    goalMsg.target_pose.header.stamp = ros::Time::now();
-	    goalMsg.target_pose.pose = *Goal;
 
 	    movebase_client_->sendGoal(goalMsg,
             std::bind(&BatteryMonitor::callbackMoveBaseGoalDone, this, std::placeholders::_1, std::placeholders::_2),
@@ -237,7 +237,7 @@ namespace whi_motion_interface
                 {
                     // send msg for cancelling charger
                 }
-
+                setMoveBaseGoal(&buffer_goal_, false);
                 state_ = whi_interfaces::WhiBattery::STA_NORMAL;
             }
         }
@@ -297,6 +297,7 @@ namespace whi_motion_interface
             }
             else
             {
+                setMoveBaseGoal(&buffer_goal_, false);
                 state_ = whi_interfaces::WhiBattery::STA_NORMAL;
             }
         }
