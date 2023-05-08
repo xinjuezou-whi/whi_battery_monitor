@@ -17,12 +17,11 @@ Changelog:
 #pragma once
 #include <ros/ros.h>
 #include <tf/transform_broadcaster.h>
+#include <whi_interfaces/WhiBattery.h>
 
 #include <string>
 #include <memory>
 #include <mutex>
-
-#include "whi_interfaces/WhiBattery.h"
 
 class BetteryBase
 {

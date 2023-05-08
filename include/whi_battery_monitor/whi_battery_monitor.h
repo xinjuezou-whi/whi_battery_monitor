@@ -19,7 +19,7 @@ Changelog:
 
 #include <geometry_msgs/PoseStamped.h>
 #include <move_base_msgs/MoveBaseAction.h>
-#include <move_base_msgs/MoveBaseActionGoal.h>
+#include <whi_interfaces/PoseRegistrationAction.h>
 #include <actionlib/client/simple_action_client.h>
 
 namespace whi_motion_interface
@@ -43,11 +43,11 @@ namespace whi_motion_interface
             const move_base_msgs::MoveBaseResultConstPtr& Result);
 	    void callbackMoveBaseGoalActive();
 	    void callbackMoveBaseGoalFeedback(const move_base_msgs::MoveBaseFeedbackConstPtr& Feedback);
-        void setMotionIfGoal(); // TODO
-        void callbackMotionIfGoalDone(const actionlib::SimpleClientGoalState& State,
-            const move_base_msgs::MoveBaseResultConstPtr& Result); // TODO
-	    void callbackMotionIfGoalActive();
-	    void callbackMotionIfGoalFeedback(const move_base_msgs::MoveBaseFeedbackConstPtr& Feedback); // TODO
+        void setPoseRegGoal();
+        void callbackPoseRegGoalDone(const actionlib::SimpleClientGoalState& State,
+            const whi_interfaces::PoseRegistrationResultConstPtr& Result);
+	    void callbackPoseRegGoalActive();
+	    void callbackPoseRegGoalFeedback(const whi_interfaces::PoseRegistrationFeedbackConstPtr& Feedback);
         void subCallbackCurrentGoal(const geometry_msgs::PoseStamped::ConstPtr& Goal);
 
     protected:
@@ -67,7 +67,9 @@ namespace whi_motion_interface
         geometry_msgs::Pose buffer_goal_;
         using MoveBaseClient = actionlib::SimpleActionClient<move_base_msgs::MoveBaseAction>;
 	    std::unique_ptr<MoveBaseClient> movebase_client_{ nullptr };
-        std::unique_ptr<MoveBaseClient> motion_interface_client_{ nullptr };
+        using PoseRegClient = actionlib::SimpleActionClient<whi_interfaces::PoseRegistrationAction>;
+        std::unique_ptr<PoseRegClient> pose_reg_client_{ nullptr };
+        int pose_registration_count_{ 0 };
         std::unique_ptr<ros::Subscriber> sub_current_goal_{ nullptr };
     };
 }

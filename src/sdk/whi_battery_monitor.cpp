@@ -154,6 +154,7 @@ namespace whi_motion_interface
                     }
 
                     state_ = whi_interfaces::WhiBattery::STA_CHARGING;
+                    pose_registration_count_ = 0;
                 }
             }
             else if (Soc >= ready_thresh_ && Soc < full_thresh_)
@@ -179,6 +180,7 @@ namespace whi_motion_interface
                     }
 
                     state_ = whi_interfaces::WhiBattery::STA_NORMAL;
+                    pose_registration_count_ = 0;
                 }
             }
         }
@@ -227,7 +229,7 @@ namespace whi_motion_interface
         {
             if (State.state_ == actionlib::SimpleClientGoalState::SUCCEEDED)
             {
-                setMotionIfGoal();
+                setPoseRegGoal();
             }
             else if (State.state_ == actionlib::SimpleClientGoalState::ABORTED)
             {
@@ -251,27 +253,62 @@ namespace whi_motion_interface
 
     }
 
-    void BatteryMonitor::setMotionIfGoal()
+    void BatteryMonitor::setPoseRegGoal()
     {
-        // TODO
-        if (!motion_interface_client_)
+        if (!pose_reg_client_)
         {
-            motion_interface_client_ = std::make_unique<MoveBaseClient>(owner_ + "motion_interface", true);
+            pose_reg_client_ = std::make_unique<PoseRegClient>(owner_ + "pose_registration", true);
+        }
+
+        // wait for the action server to come up
+        ROS_INFO("Waiting for the pose_registration action server to come up");
+	    while (!pose_reg_client_->waitForServer(ros::Duration(1.0)))
+	    {
+		    printf("can't set the goal to pose_registration, please check if the action server is on\n");
+		    return;
+	    }
+
+        whi_interfaces::PoseRegistrationGoal goalMsg;
+        goalMsg.acting = "acting";
+
+	    pose_reg_client_->sendGoal(goalMsg,
+            std::bind(&BatteryMonitor::callbackPoseRegGoalDone, this, std::placeholders::_1, std::placeholders::_2),
+		    std::bind(&BatteryMonitor::callbackPoseRegGoalActive, this),
+		    std::bind(&BatteryMonitor::callbackPoseRegGoalFeedback, this, std::placeholders::_1));
+
+        ++pose_registration_count_;
+    }
+
+    void BatteryMonitor::callbackPoseRegGoalDone(const actionlib::SimpleClientGoalState& State,
+            const whi_interfaces::PoseRegistrationResultConstPtr& Result)
+    {
+        if (State.state_ == actionlib::SimpleClientGoalState::SUCCEEDED)
+        {
+            if (charger_handshake_)
+            {
+                // send msg for starting charger
+            }
+        }
+        else if (State.state_ == actionlib::SimpleClientGoalState::ABORTED)
+        {
+            if (pose_registration_count_ < 3)
+            {
+                setPoseRegGoal();
+            }
+            else
+            {
+                state_ = whi_interfaces::WhiBattery::STA_NORMAL;
+            }
         }
     }
-
-    void BatteryMonitor::callbackMotionIfGoalDone(const actionlib::SimpleClientGoalState& State,
-            const move_base_msgs::MoveBaseResultConstPtr& Result)
-    {
-        // TODO
-    }
 	
-    void BatteryMonitor::callbackMotionIfGoalActive()
+    void BatteryMonitor::callbackPoseRegGoalActive()
     {
 
     }
 	
-    void BatteryMonitor::callbackMotionIfGoalFeedback(const move_base_msgs::MoveBaseFeedbackConstPtr& Feedback)
+    void BatteryMonitor::callbackPoseRegGoalFeedback(
+        const whi_interfaces::PoseRegistrationFeedbackConstPtr& Feedback)
     {
 
     }
