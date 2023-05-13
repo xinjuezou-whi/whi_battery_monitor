@@ -30,14 +30,6 @@ namespace whi_motion_interface
 
     void BatteryMonitor::init()
     {
-        node_handle_->param("whi_battery_monitor/owner", owner_, std::string(""));
-        if (owner_.size() == 1)
-        {
-            // to avoid the known issue of param server, which will attempt to
-            // set the string type param to None if its value is empty
-            owner_.pop_back();
-        }
-
         // drivers
         std::string frameId;
         std::string dataTopic;
@@ -71,11 +63,12 @@ namespace whi_motion_interface
 
         // auto charge mechanism
         node_handle_->param("whi_battery_monitor/auto_charge/enabled", auto_charge_active_, true);
+        node_handle_->param("whi_battery_monitor/auto_charge/charger_handshake", charger_handshake_, true);
         if (auto_charge_active_)
         {
             std::vector<double> coarseList;
             std::vector<double> bufferList;
-            if (!node_handle_->getParam("whi_battery_monitor/coarse_pose", coarseList))
+            if (!node_handle_->getParam("whi_battery_monitor/auto_charge/coarse_pose", coarseList))
             {
                 coarseList.resize(3);
             }
@@ -86,7 +79,7 @@ namespace whi_motion_interface
                     coarseList.resize(3);
                 }
             }
-            if (!node_handle_->getParam("whi_battery_monitor/buffer_pose", bufferList))
+            if (!node_handle_->getParam("whi_battery_monitor/auto_charge/buffer_pose", bufferList))
             {
                 for (size_t i = 0; i < 2; ++i)
                 {
@@ -122,6 +115,12 @@ namespace whi_motion_interface
 			    "current_goal", 10, std::bind(&BatteryMonitor::subCallbackCurrentGoal, this, std::placeholders::_1)));
         }
 
+#if DEBUG_INTERACTION
+        sub_eng_ = std::make_unique<ros::Subscriber>(
+            node_handle_->subscribe<whi_interfaces::WhiEng>("debug_auto_charge", 1,
+			std::bind(&BatteryMonitor::subCallbackEngMsg, this, std::placeholders::_1)));
+#endif
+
         // spinner
         node_handle_->param("whi_battery_monitor/loop_hz", loop_hz_, 10.0);
         ros::Duration updateFreq = ros::Duration(1.0 / loop_hz_);
@@ -132,8 +131,30 @@ namespace whi_motion_interface
     void BatteryMonitor::update(const ros::TimerEvent& Event)
     {
         elapsed_time_ = ros::Duration(Event.current_real - Event.last_real);
+#if DEBUG_INTERACTION
+        handleAutoCharge(debug_soc_);
+        switch (state_)
+        {
+        case whi_interfaces::WhiBattery::STA_NORMAL:
+            std::cout << "normal: " << debug_soc_ << std::endl;
+            break;
+        case whi_interfaces::WhiBattery::STA_CHARGING:
+            std::cout << "charging: " << debug_soc_ << std::endl;
+            break;
+        case whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK:
+            std::cout << "good for task: " << debug_soc_ << std::endl;
+            break;
+        case whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING:
+            std::cout << "failure recovering: " << debug_soc_ << std::endl;
+            break;
+        default:
+            std::cout << "unexpected state " << state_ << ": " << debug_soc_ << std::endl;
+            break;
+        }
+#else
         battery_inst_->request();
         handleAutoCharge(battery_inst_->readSoc());
+#endif
     }
 
     void BatteryMonitor::handleAutoCharge(int16_t Soc)
@@ -154,7 +175,7 @@ namespace whi_motion_interface
                     }
 
                     state_ = whi_interfaces::WhiBattery::STA_CHARGING;
-                    pose_registration_count_ = 0;
+                    pose_registration_tried_count_ = 0;
                 }
             }
             else if (Soc >= ready_thresh_ && Soc < full_thresh_)
@@ -180,17 +201,16 @@ namespace whi_motion_interface
                     }
 
                     state_ = whi_interfaces::WhiBattery::STA_NORMAL;
-                    pose_registration_count_ = 0;
                 }
             }
         }
     }
 
-    void BatteryMonitor::setMoveBaseGoal(const geometry_msgs::Pose* Goal, bool Block)
+    bool BatteryMonitor::setMoveBaseGoal(const geometry_msgs::Pose* Goal, bool Block)
     {
         if (!movebase_client_)
         {
-            movebase_client_ = std::make_unique<MoveBaseClient>(owner_ + "move_base", true);
+            movebase_client_ = std::make_unique<MoveBaseClient>("move_base", true);
         }
 
         // wait for the action server to come up
@@ -198,7 +218,7 @@ namespace whi_motion_interface
 	    while (!movebase_client_->waitForServer(ros::Duration(1.0)))
 	    {
 		    printf("can't set the goal to move_base, please check if the action server is on\n");
-		    return;
+		    return false;
 	    }
 
         move_base_msgs::MoveBaseGoal goalMsg;
@@ -217,6 +237,8 @@ namespace whi_motion_interface
             std::bind(&BatteryMonitor::callbackMoveBaseGoalDone, this, std::placeholders::_1, std::placeholders::_2),
 		    std::bind(&BatteryMonitor::callbackMoveBaseGoalActive, this),
 		    std::bind(&BatteryMonitor::callbackMoveBaseGoalFeedback, this, std::placeholders::_1));
+
+        return true;
     }
 
     void BatteryMonitor::callbackMoveBaseGoalDone(const actionlib::SimpleClientGoalState& State,
@@ -229,7 +251,11 @@ namespace whi_motion_interface
         {
             if (State.state_ == actionlib::SimpleClientGoalState::SUCCEEDED)
             {
-                setPoseRegGoal();
+                if (!setPoseRegGoal())
+                {
+                    setMoveBaseGoal(&buffer_goal_, true);
+                    state_ = whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING;
+                }
             }
             else if (State.state_ == actionlib::SimpleClientGoalState::ABORTED)
             {
@@ -240,6 +266,12 @@ namespace whi_motion_interface
                 setMoveBaseGoal(&buffer_goal_, false);
                 state_ = whi_interfaces::WhiBattery::STA_NORMAL;
             }
+        }
+        else if (state_ == whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING)
+        {
+            std::cout << "rrrrrrrrrrrrrrrrrrrrrrrrrrrrr" << std::endl;
+            setMoveBaseGoal(nullptr, false);
+            state_ = whi_interfaces::WhiBattery::STA_NORMAL;
         }
     }
 
@@ -253,11 +285,11 @@ namespace whi_motion_interface
 
     }
 
-    void BatteryMonitor::setPoseRegGoal()
+    bool BatteryMonitor::setPoseRegGoal()
     {
         if (!pose_reg_client_)
         {
-            pose_reg_client_ = std::make_unique<PoseRegClient>(owner_ + "pose_registration", true);
+            pose_reg_client_ = std::make_unique<PoseRegClient>("pose_registration", true);
         }
 
         // wait for the action server to come up
@@ -265,7 +297,7 @@ namespace whi_motion_interface
 	    while (!pose_reg_client_->waitForServer(ros::Duration(1.0)))
 	    {
 		    printf("can't set the goal to pose_registration, please check if the action server is on\n");
-		    return;
+		    return false;
 	    }
 
         whi_interfaces::PoseRegistrationGoal goalMsg;
@@ -276,7 +308,9 @@ namespace whi_motion_interface
 		    std::bind(&BatteryMonitor::callbackPoseRegGoalActive, this),
 		    std::bind(&BatteryMonitor::callbackPoseRegGoalFeedback, this, std::placeholders::_1));
 
-        ++pose_registration_count_;
+        ++pose_registration_tried_count_;
+
+        return true;
     }
 
     void BatteryMonitor::callbackPoseRegGoalDone(const actionlib::SimpleClientGoalState& State,
@@ -291,7 +325,7 @@ namespace whi_motion_interface
         }
         else if (State.state_ == actionlib::SimpleClientGoalState::ABORTED)
         {
-            if (pose_registration_count_ < 3)
+            if (pose_registration_tried_count_ < 3)
             {
                 setPoseRegGoal();
             }
@@ -326,4 +360,11 @@ namespace whi_motion_interface
             state_ = whi_interfaces::WhiBattery::STA_NORMAL;
         }
     }
+
+#if DEBUG_INTERACTION
+    void BatteryMonitor::subCallbackEngMsg(const whi_interfaces::WhiEng::ConstPtr& Msg)
+    {
+        debug_soc_ = Msg->eng_flag;
+    }
+#endif
 }

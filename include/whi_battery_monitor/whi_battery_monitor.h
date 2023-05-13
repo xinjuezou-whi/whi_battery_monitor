@@ -20,7 +20,10 @@ Changelog:
 #include <geometry_msgs/PoseStamped.h>
 #include <move_base_msgs/MoveBaseAction.h>
 #include <whi_interfaces/PoseRegistrationAction.h>
+#include <whi_interfaces/WhiEng.h>
 #include <actionlib/client/simple_action_client.h>
+
+#define DEBUG_INTERACTION 1
 
 namespace whi_motion_interface
 {
@@ -38,12 +41,12 @@ namespace whi_motion_interface
         void init();
         void update(const ros::TimerEvent& Event);
         void handleAutoCharge(int16_t Soc);
-        void setMoveBaseGoal(const geometry_msgs::Pose* Goal, bool Block);
+        bool setMoveBaseGoal(const geometry_msgs::Pose* Goal, bool Block);
         void callbackMoveBaseGoalDone(const actionlib::SimpleClientGoalState& State,
             const move_base_msgs::MoveBaseResultConstPtr& Result);
 	    void callbackMoveBaseGoalActive();
 	    void callbackMoveBaseGoalFeedback(const move_base_msgs::MoveBaseFeedbackConstPtr& Feedback);
-        void setPoseRegGoal();
+        bool setPoseRegGoal();
         void callbackPoseRegGoalDone(const actionlib::SimpleClientGoalState& State,
             const whi_interfaces::PoseRegistrationResultConstPtr& Result);
 	    void callbackPoseRegGoalActive();
@@ -56,7 +59,6 @@ namespace whi_motion_interface
         ros::Duration elapsed_time_;
         double loop_hz_{ 10.0 };
         std::unique_ptr<BetteryBase> battery_inst_{ nullptr };
-        std::string owner_;
         int state_{ whi_interfaces::WhiBattery::STA_NORMAL };
         bool auto_charge_active_{ true };
         bool charger_handshake_{ true };
@@ -69,7 +71,12 @@ namespace whi_motion_interface
 	    std::unique_ptr<MoveBaseClient> movebase_client_{ nullptr };
         using PoseRegClient = actionlib::SimpleActionClient<whi_interfaces::PoseRegistrationAction>;
         std::unique_ptr<PoseRegClient> pose_reg_client_{ nullptr };
-        int pose_registration_count_{ 0 };
+        int pose_registration_tried_count_{ 0 };
         std::unique_ptr<ros::Subscriber> sub_current_goal_{ nullptr };
+#if DEBUG_INTERACTION
+        int16_t debug_soc_{ 100 };
+        std::unique_ptr<ros::Subscriber> sub_eng_{ nullptr };
+        void subCallbackEngMsg(const whi_interfaces::WhiEng::ConstPtr& Msg);
+#endif
     };
 }

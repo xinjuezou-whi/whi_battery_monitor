@@ -1,6 +1,5 @@
 whi_battery_monitor:
-  owner: $(arg robot_name)/ # keep '/' if there is no namespace specified(know issue of param server)
-  loop_hz: 1 # hz
+  loop_hz: 5 # hz
   frame_id: $(arg robot_name)/battery
   data_topic: battery_data
   charge_thresh: 20
@@ -9,8 +8,8 @@ whi_battery_monitor:
   auto_charge:
     enabled: true
     charger_handshake: false
-    coarse_pose: [0.0, 0.0, 0.0] # [x, y, yaw]
-    buffer_pose: [0.0, 0.0, 0.0] # [x, y, yaw]
+    coarse_pose: [10.47, 0.65, 141.0] # [x, y, yaw]
+    buffer_pose: [13.5, 3.5, 45.0] # [x, y, yaw]
   hardware: canbus
   canbus:
     protocol_config: /home/whi/catkin_workspace/src/whi_battery_monitor/config/can_protocol.yaml
