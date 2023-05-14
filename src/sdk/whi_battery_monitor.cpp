@@ -23,9 +23,17 @@ namespace whi_motion_interface
     const char* BatteryMonitor::hardware[HARDWARE_SUM] = { "onboard", "i2c", "canbus", "serial", "usbcan" };
 
     BatteryMonitor::BatteryMonitor(std::shared_ptr<ros::NodeHandle>& NodeHandle)
-        : node_handle_(NodeHandle)
+        : node_handle_(NodeHandle), queue_move_base_(std::make_unique<EventQueue>(false))
     {
         init();
+        // spawn the event queue thread
+		th_queue_ = std::thread(std::bind(&BatteryMonitor::threadEventQueue, this));
+    }
+
+    BatteryMonitor::~BatteryMonitor()
+    {
+        terminated_.store(true);
+        th_queue_.join();
     }
 
     void BatteryMonitor::init()
@@ -66,6 +74,8 @@ namespace whi_motion_interface
         node_handle_->param("whi_battery_monitor/auto_charge/charger_handshake", charger_handshake_, true);
         if (auto_charge_active_)
         {
+             node_handle_->param("whi_battery_monitor/auto_charge/failed_retry_delay", failed_retry_delay_, 0.0);
+
             std::vector<double> coarseList;
             std::vector<double> bufferList;
             if (!node_handle_->getParam("whi_battery_monitor/auto_charge/coarse_pose", coarseList))
@@ -131,30 +141,43 @@ namespace whi_motion_interface
     void BatteryMonitor::update(const ros::TimerEvent& Event)
     {
         elapsed_time_ = ros::Duration(Event.current_real - Event.last_real);
-#if DEBUG_INTERACTION
-        handleAutoCharge(debug_soc_);
-        switch (state_)
+
+        if (!failed_retry_.first)
         {
-        case whi_interfaces::WhiBattery::STA_NORMAL:
-            std::cout << "normal: " << debug_soc_ << std::endl;
-            break;
-        case whi_interfaces::WhiBattery::STA_CHARGING:
-            std::cout << "charging: " << debug_soc_ << std::endl;
-            break;
-        case whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK:
-            std::cout << "good for task: " << debug_soc_ << std::endl;
-            break;
-        case whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING:
-            std::cout << "failure recovering: " << debug_soc_ << std::endl;
-            break;
-        default:
-            std::cout << "unexpected state " << state_ << ": " << debug_soc_ << std::endl;
-            break;
-        }
+#if DEBUG_INTERACTION
+            handleAutoCharge(debug_soc_);
+            switch (state_)
+            {
+            case whi_interfaces::WhiBattery::STA_NORMAL:
+                std::cout << "normal: " << debug_soc_ << std::endl;
+                break;
+            case whi_interfaces::WhiBattery::STA_CHARGING:
+                std::cout << "charging: " << debug_soc_ << std::endl;
+                break;
+            case whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK:
+                std::cout << "good for task: " << debug_soc_ << std::endl;
+                break;
+            case whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING:
+                std::cout << "failure recovering: " << debug_soc_ << std::endl;
+                break;
+            default:
+                std::cout << "unexpected state " << state_ << ": " << debug_soc_ << std::endl;
+                break;
+            }
 #else
-        battery_inst_->request();
-        handleAutoCharge(battery_inst_->readSoc());
+            battery_inst_->request();
+            handleAutoCharge(battery_inst_->readSoc());
 #endif
+        }
+        else
+        {
+            // wait for seconds that configured in yaml file to retry the charge
+            failed_retry_.second -= elapsed_time_.toSec();
+            if (failed_retry_.second < 0.0)
+            {
+                failed_retry_.first = false;
+            }
+        }
     }
 
     void BatteryMonitor::handleAutoCharge(int16_t Soc)
@@ -253,7 +276,12 @@ namespace whi_motion_interface
             {
                 if (!setPoseRegGoal())
                 {
-                    setMoveBaseGoal(&buffer_goal_, true);
+                    // IMPORTANT: DO NOT SEND GOAL DIRECTLY IN ITS CALLBACK DONE,
+                    // otherwise it would cause state re-entry bug
+                    // using the eventqueue to send goal in separate thread
+                    queue_move_base_->produce(
+                        std::bind(&BatteryMonitor::setMoveBaseGoal, this, &buffer_goal_, true), "move_base");
+
                     state_ = whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING;
                 }
             }
@@ -263,14 +291,26 @@ namespace whi_motion_interface
                 {
                     // send msg for cancelling charger
                 }
-                setMoveBaseGoal(&buffer_goal_, false);
+                // IMPORTANT: DO NOT SEND GOAL DIRECTLY IN ITS CALLBACK DONE,
+                // otherwise it would cause state re-entry bug
+                // using the eventqueue to send goal in separate thread
+                queue_move_base_->produce(
+                    std::bind(&BatteryMonitor::setMoveBaseGoal, this, &buffer_goal_, false), "move_base");
+
+                failed_retry_.first = true;
+                failed_retry_.second = failed_retry_delay_;
                 state_ = whi_interfaces::WhiBattery::STA_NORMAL;
             }
         }
         else if (state_ == whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING)
         {
-            std::cout << "rrrrrrrrrrrrrrrrrrrrrrrrrrrrr" << std::endl;
-            setMoveBaseGoal(nullptr, false);
+            // IMPORTANT: DO NOT SEND GOAL DIRECTLY IN ITS CALLBACK DONE,
+            // otherwise it would cause state re-entry bug
+            // using the eventqueue to send goal in separate thread
+            queue_move_base_->produce(std::bind(&BatteryMonitor::setMoveBaseGoal, this, nullptr, false), "move_base");
+
+            failed_retry_.first = true;
+            failed_retry_.second = failed_retry_delay_;
             state_ = whi_interfaces::WhiBattery::STA_NORMAL;
         }
     }
@@ -358,6 +398,22 @@ namespace whi_motion_interface
             }
 
             state_ = whi_interfaces::WhiBattery::STA_NORMAL;
+        }
+    }
+
+    void BatteryMonitor::threadEventQueue()
+    {
+        while (!terminated_.load())
+        {
+            // handle send goal in callback done logic
+            EventQueue::EventFunc eventMovebase(queue_move_base_->consume("move_base"));
+	        if (eventMovebase != nullptr)
+	        {
+		        // invoke the event means executing the action binded with it
+		        eventMovebase();
+	        }
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
         }
     }
 

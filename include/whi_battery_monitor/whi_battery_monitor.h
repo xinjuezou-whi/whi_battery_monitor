@@ -16,12 +16,16 @@ Changelog:
 ******************************************************************/
 #pragma once
 #include "battery_base.h"
+#include "event_queue.h"
 
 #include <geometry_msgs/PoseStamped.h>
 #include <move_base_msgs/MoveBaseAction.h>
 #include <whi_interfaces/PoseRegistrationAction.h>
 #include <whi_interfaces/WhiEng.h>
 #include <actionlib/client/simple_action_client.h>
+
+#include <thread>
+#include <atomic>
 
 #define DEBUG_INTERACTION 1
 
@@ -35,7 +39,7 @@ namespace whi_motion_interface
 
     public:
         BatteryMonitor(std::shared_ptr<ros::NodeHandle>& NodeHandle);
-        ~BatteryMonitor() = default;
+        ~BatteryMonitor();
 
     protected:
         void init();
@@ -52,6 +56,7 @@ namespace whi_motion_interface
 	    void callbackPoseRegGoalActive();
 	    void callbackPoseRegGoalFeedback(const whi_interfaces::PoseRegistrationFeedbackConstPtr& Feedback);
         void subCallbackCurrentGoal(const geometry_msgs::PoseStamped::ConstPtr& Goal);
+        void threadEventQueue();
 
     protected:
         std::shared_ptr<ros::NodeHandle> node_handle_{ nullptr };
@@ -62,6 +67,8 @@ namespace whi_motion_interface
         int state_{ whi_interfaces::WhiBattery::STA_NORMAL };
         bool auto_charge_active_{ true };
         bool charger_handshake_{ true };
+        double failed_retry_delay_{ 0.0 };
+        std::pair<bool, double> failed_retry_{ false, 0.0 };
         int charge_thresh_{ 20 };
         int ready_thresh_{ 80 };
         int full_thresh_{ 100 };
@@ -73,6 +80,9 @@ namespace whi_motion_interface
         std::unique_ptr<PoseRegClient> pose_reg_client_{ nullptr };
         int pose_registration_tried_count_{ 0 };
         std::unique_ptr<ros::Subscriber> sub_current_goal_{ nullptr };
+        EventQueue::UniquePtr queue_move_base_{ nullptr };
+        std::thread th_queue_;
+        std::atomic_bool terminated_{ false };
 #if DEBUG_INTERACTION
         int16_t debug_soc_{ 100 };
         std::unique_ptr<ros::Subscriber> sub_eng_{ nullptr };
