@@ -269,6 +269,7 @@ namespace whi_motion_interface
 		    std::bind(&BatteryMonitor::callbackMoveBaseGoalFeedback, this, std::placeholders::_1));
 
         movebase_try_time_ = 0.0;
+        movebase_stuck_time_ = 0.0;
 
         return true;
     }
@@ -345,17 +346,7 @@ namespace whi_motion_interface
 
         if (state_ == whi_interfaces::WhiBattery::STA_CHARGING)
         {
-            if (fabs(Feedback->base_position.pose.position.x - coarse_goal_.position.x) < xy_tolerance_ &&
-                fabs(Feedback->base_position.pose.position.y - coarse_goal_.position.y) < xy_tolerance_)
-            {
-                movebase_try_time_ += (nowTime - preTime_).toSec();
-            }
-            else
-            {
-                movebase_try_time_ = 0.0;
-            }
-
-            if (movebase_try_time_ > movebase_try_max_time_)
+            if (exceedMaxTryTime(Feedback->base_position.pose, coarse_goal_, prePose, (nowTime - preTime_).toSec()))
             {
                 if (!setPoseRegGoal())
                 {
@@ -368,17 +359,7 @@ namespace whi_motion_interface
         }
         else if (state_ == whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING)
         {
-            if (fabs(Feedback->base_position.pose.position.x - buffer_goal_.position.x) < xy_tolerance_ &&
-                fabs(Feedback->base_position.pose.position.y - buffer_goal_.position.y) < xy_tolerance_)
-            {
-                movebase_try_time_ += (nowTime - preTime_).toSec();
-            }
-            else
-            {
-                movebase_try_time_ = 0.0;
-            }
-
-            if (movebase_try_time_ > movebase_try_max_time_)
+            if (exceedMaxTryTime(Feedback->base_position.pose, buffer_goal_, prePose, (nowTime - preTime_).toSec()))
             {
                 queue_move_base_->produce(
                     std::bind(&BatteryMonitor::setMoveBaseGoal, this, nullptr, false), "move_base");
@@ -499,6 +480,32 @@ namespace whi_motion_interface
     {
         failed_retry_.first = true;
         failed_retry_.second = failed_retry_delay_;
+    }
+
+    bool BatteryMonitor::exceedMaxTryTime(const geometry_msgs::Pose& SrcPose, const geometry_msgs::Pose& DstPose,
+        const geometry_msgs::Pose& PrePose, double TimeSpan)
+    {
+        // user configured params to expedite positioned
+        if (fabs(SrcPose.position.x - DstPose.position.x) < xy_tolerance_ &&
+            fabs(SrcPose.position.y - DstPose.position.y) < xy_tolerance_)
+        {
+            movebase_try_time_ += TimeSpan;
+        }
+        else
+        {
+            movebase_try_time_ = 0.0;
+        }
+        // avoid stuck
+        if (SrcPose == PrePose)
+        {
+            movebase_stuck_time_ += TimeSpan;
+        }
+        else
+        {
+            movebase_stuck_time_ = 0.0;
+        }
+
+        return movebase_try_time_ > movebase_try_max_time_ || movebase_stuck_time_ > movebase_try_max_time_;
     }
 
 #if DEBUG_INTERACTION

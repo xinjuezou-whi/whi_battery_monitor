@@ -59,6 +59,8 @@ namespace whi_motion_interface
         void subCallbackCurrentGoal(const geometry_msgs::PoseStamped::ConstPtr& Goal);
         void threadEventQueue();
         void setFailedRetry();
+        bool exceedMaxTryTime(const geometry_msgs::Pose& SrcPose, const geometry_msgs::Pose& DstPose,
+            const geometry_msgs::Pose& PrePose, double TimeSpan);
 
     protected:
         std::shared_ptr<ros::NodeHandle> node_handle_{ nullptr };
@@ -72,6 +74,7 @@ namespace whi_motion_interface
         double failed_retry_delay_{ 10.0 };
         double movebase_try_max_time_{ 10.0 };
         double movebase_try_time_{ 0.0 };
+        double movebase_stuck_time_{ 0.0 };
         std::pair<bool, double> failed_retry_{ false, failed_retry_delay_ };
         int charge_thresh_{ 20 };
         int ready_thresh_{ 80 };
