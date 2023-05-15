@@ -10,7 +10,9 @@ whi_battery_monitor:
     charger_handshake: false
     coarse_pose: [10.47, 0.65, 141.0] # [x, y, yaw]
     buffer_pose: [13.5, 3.5, 45.0] # [x, y, yaw]
-    failed_retry_delay: 5.0 # second
+    positioned_xy_tolerance: 0.05
+    failed_retry_delay: 10.0 # second
+    move_base_max_try_time: 10.0 # second
   hardware: canbus
   canbus:
     protocol_config: /home/whi/catkin_workspace/src/whi_battery_monitor/config/can_protocol.yaml

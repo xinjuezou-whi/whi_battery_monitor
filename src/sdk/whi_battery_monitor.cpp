@@ -32,6 +32,8 @@ namespace whi_motion_interface
 
     BatteryMonitor::~BatteryMonitor()
     {
+        non_realtime_loop_->stop();
+
         terminated_.store(true);
         th_queue_.join();
     }
@@ -74,7 +76,9 @@ namespace whi_motion_interface
         node_handle_->param("whi_battery_monitor/auto_charge/charger_handshake", charger_handshake_, true);
         if (auto_charge_active_)
         {
-             node_handle_->param("whi_battery_monitor/auto_charge/failed_retry_delay", failed_retry_delay_, 0.0);
+            node_handle_->param("whi_battery_monitor/auto_charge/positioned_xy_tolerance", xy_tolerance_, 0.05);
+            node_handle_->param("whi_battery_monitor/auto_charge/failed_retry_delay", failed_retry_delay_, 10.0);
+            node_handle_->param("whi_battery_monitor/auto_charge/move_base_max_try_time", movebase_try_max_time_, 10.0);
 
             std::vector<double> coarseList;
             std::vector<double> bufferList;
@@ -245,15 +249,18 @@ namespace whi_motion_interface
 	    }
 
         move_base_msgs::MoveBaseGoal goalMsg;
+        goalMsg.target_pose.header.frame_id = "map";
         goalMsg.target_pose.header.stamp = ros::Time::now();
         if (Goal)
         {
             goalMsg.target_pose.pose = *Goal;
-            goalMsg.target_pose.header.frame_id = Block ? "block" : "unblock";
+            goalMsg.inter_type = Block ? move_base_msgs::MoveBaseGoal::INTERACTION_BLOCK :
+                move_base_msgs::MoveBaseGoal::INTERACTION_UNBLOCK;
         }
 	    else
         {
-            goalMsg.target_pose.header.frame_id = Block ? "block_only" : "unblock_only";
+            goalMsg.inter_type = Block ? move_base_msgs::MoveBaseGoal::INTERACTION_BLOCK_ONLY :
+                move_base_msgs::MoveBaseGoal::INTERACTION_UNBLOCK_ONLY;
         }
 
 	    movebase_client_->sendGoal(goalMsg,
@@ -261,7 +268,19 @@ namespace whi_motion_interface
 		    std::bind(&BatteryMonitor::callbackMoveBaseGoalActive, this),
 		    std::bind(&BatteryMonitor::callbackMoveBaseGoalFeedback, this, std::placeholders::_1));
 
+        movebase_try_time_ = 0.0;
+
         return true;
+    }
+
+    void BatteryMonitor::cancelMovebaseGoal() const
+    {
+	    // wait for the action server to come up
+	    while (!movebase_client_->waitForServer(ros::Duration(5.0)))
+	    {
+		    ROS_INFO("Waiting for the move_base action server to come up");
+	    }
+	    movebase_client_->cancelAllGoals();
     }
 
     void BatteryMonitor::callbackMoveBaseGoalDone(const actionlib::SimpleClientGoalState& State,
@@ -297,8 +316,7 @@ namespace whi_motion_interface
                 queue_move_base_->produce(
                     std::bind(&BatteryMonitor::setMoveBaseGoal, this, &buffer_goal_, false), "move_base");
 
-                failed_retry_.first = true;
-                failed_retry_.second = failed_retry_delay_;
+                setFailedRetry();
                 state_ = whi_interfaces::WhiBattery::STA_NORMAL;
             }
         }
@@ -309,8 +327,7 @@ namespace whi_motion_interface
             // using the eventqueue to send goal in separate thread
             queue_move_base_->produce(std::bind(&BatteryMonitor::setMoveBaseGoal, this, nullptr, false), "move_base");
 
-            failed_retry_.first = true;
-            failed_retry_.second = failed_retry_delay_;
+            setFailedRetry();
             state_ = whi_interfaces::WhiBattery::STA_NORMAL;
         }
     }
@@ -322,7 +339,57 @@ namespace whi_motion_interface
 
     void BatteryMonitor::callbackMoveBaseGoalFeedback(const move_base_msgs::MoveBaseFeedbackConstPtr& Feedback)
     {
+        static geometry_msgs::Pose prePose = Feedback->base_position.pose;
+        static ros::Time preTime_ = ros::Time::now();
+        ros::Time nowTime = ros::Time::now();
 
+        if (state_ == whi_interfaces::WhiBattery::STA_CHARGING)
+        {
+            if (fabs(Feedback->base_position.pose.position.x - coarse_goal_.position.x) < xy_tolerance_ &&
+                fabs(Feedback->base_position.pose.position.y - coarse_goal_.position.y) < xy_tolerance_)
+            {
+                movebase_try_time_ += (nowTime - preTime_).toSec();
+            }
+            else
+            {
+                movebase_try_time_ = 0.0;
+            }
+
+            if (movebase_try_time_ > movebase_try_max_time_)
+            {
+                if (!setPoseRegGoal())
+                {
+                    queue_move_base_->produce(
+                        std::bind(&BatteryMonitor::setMoveBaseGoal, this, &buffer_goal_, true), "move_base");
+
+                    state_ = whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING;
+                }
+            }
+        }
+        else if (state_ == whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING)
+        {
+            if (fabs(Feedback->base_position.pose.position.x - buffer_goal_.position.x) < xy_tolerance_ &&
+                fabs(Feedback->base_position.pose.position.y - buffer_goal_.position.y) < xy_tolerance_)
+            {
+                movebase_try_time_ += (nowTime - preTime_).toSec();
+            }
+            else
+            {
+                movebase_try_time_ = 0.0;
+            }
+
+            if (movebase_try_time_ > movebase_try_max_time_)
+            {
+                queue_move_base_->produce(
+                    std::bind(&BatteryMonitor::setMoveBaseGoal, this, nullptr, false), "move_base");
+
+                setFailedRetry();
+                state_ = whi_interfaces::WhiBattery::STA_NORMAL;
+            }
+        }
+
+        prePose = Feedback->base_position.pose;
+        preTime_ = nowTime;
     }
 
     bool BatteryMonitor::setPoseRegGoal()
@@ -368,6 +435,11 @@ namespace whi_motion_interface
             if (pose_registration_tried_count_ < 3)
             {
                 setPoseRegGoal();
+                // IMPORTANT: DO NOT SEND GOAL DIRECTLY IN ITS CALLBACK DONE,
+                // otherwise it would cause state re-entry bug
+                // using the eventqueue to send goal in separate thread
+                queue_move_base_->produce(
+                    std::bind(&BatteryMonitor::setPoseRegGoal, this), "pose_registration");
             }
             else
             {
@@ -412,9 +484,21 @@ namespace whi_motion_interface
 		        // invoke the event means executing the action binded with it
 		        eventMovebase();
 	        }
+            EventQueue::EventFunc eventPoseReg(queue_move_base_->consume("pose_registration"));
+	        if (eventPoseReg != nullptr)
+	        {
+		        // invoke the event means executing the action binded with it
+		        eventPoseReg();
+	        }
 
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
         }
+    }
+
+    void BatteryMonitor::setFailedRetry()
+    {
+        failed_retry_.first = true;
+        failed_retry_.second = failed_retry_delay_;
     }
 
 #if DEBUG_INTERACTION

@@ -46,6 +46,7 @@ namespace whi_motion_interface
         void update(const ros::TimerEvent& Event);
         void handleAutoCharge(int16_t Soc);
         bool setMoveBaseGoal(const geometry_msgs::Pose* Goal, bool Block);
+        void cancelMovebaseGoal() const;
         void callbackMoveBaseGoalDone(const actionlib::SimpleClientGoalState& State,
             const move_base_msgs::MoveBaseResultConstPtr& Result);
 	    void callbackMoveBaseGoalActive();
@@ -57,6 +58,7 @@ namespace whi_motion_interface
 	    void callbackPoseRegGoalFeedback(const whi_interfaces::PoseRegistrationFeedbackConstPtr& Feedback);
         void subCallbackCurrentGoal(const geometry_msgs::PoseStamped::ConstPtr& Goal);
         void threadEventQueue();
+        void setFailedRetry();
 
     protected:
         std::shared_ptr<ros::NodeHandle> node_handle_{ nullptr };
@@ -67,13 +69,16 @@ namespace whi_motion_interface
         int state_{ whi_interfaces::WhiBattery::STA_NORMAL };
         bool auto_charge_active_{ true };
         bool charger_handshake_{ true };
-        double failed_retry_delay_{ 0.0 };
-        std::pair<bool, double> failed_retry_{ false, 0.0 };
+        double failed_retry_delay_{ 10.0 };
+        double movebase_try_max_time_{ 10.0 };
+        double movebase_try_time_{ 0.0 };
+        std::pair<bool, double> failed_retry_{ false, failed_retry_delay_ };
         int charge_thresh_{ 20 };
         int ready_thresh_{ 80 };
         int full_thresh_{ 100 };
         geometry_msgs::Pose coarse_goal_;
         geometry_msgs::Pose buffer_goal_;
+        double xy_tolerance_{ 0.05 };
         using MoveBaseClient = actionlib::SimpleActionClient<move_base_msgs::MoveBaseAction>;
 	    std::unique_ptr<MoveBaseClient> movebase_client_{ nullptr };
         using PoseRegClient = actionlib::SimpleActionClient<whi_interfaces::PoseRegistrationAction>;
