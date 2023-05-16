@@ -274,8 +274,12 @@ namespace whi_motion_interface
         return true;
     }
 
-    void BatteryMonitor::cancelMovebaseGoal() const
+    void BatteryMonitor::cancelMovebaseGoal()
     {
+        if (!movebase_client_)
+        {
+            movebase_client_ = std::make_unique<MoveBaseClient>("move_base", true);
+        }
 	    // wait for the action server to come up
 	    while (!movebase_client_->waitForServer(ros::Duration(5.0)))
 	    {
@@ -496,7 +500,8 @@ namespace whi_motion_interface
             movebase_try_time_ = 0.0;
         }
         // avoid stuck
-        if (SrcPose == PrePose)
+        if (fabs(SrcPose.position.x - PrePose.position.x) < 1e-4 &&
+            fabs(SrcPose.position.y - PrePose.position.y) < 1e-4)
         {
             movebase_stuck_time_ += TimeSpan;
         }

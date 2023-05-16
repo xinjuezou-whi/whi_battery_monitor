@@ -46,7 +46,7 @@ namespace whi_motion_interface
         void update(const ros::TimerEvent& Event);
         void handleAutoCharge(int16_t Soc);
         bool setMoveBaseGoal(const geometry_msgs::Pose* Goal, bool Block);
-        void cancelMovebaseGoal() const;
+        void cancelMovebaseGoal();
         void callbackMoveBaseGoalDone(const actionlib::SimpleClientGoalState& State,
             const move_base_msgs::MoveBaseResultConstPtr& Result);
 	    void callbackMoveBaseGoalActive();
