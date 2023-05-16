@@ -25,6 +25,6 @@ In mode of DEBUG_INTERACTION, whi_battery_monitor subscribes topic "debug_auto_c
 ```
 rostopic pub -1 /<robot name space>/debug_auto_charge whi_interfaces/WhiEng -- 19
 
-# e.g. if the namespace of robot is "whi_01"
+# e.g. if the namespace of robot is "whi_01", we want it to be charged while the charging threshold is set as 20%
 # rostopic pub -1 /whi_01/debug_auto_charge whi_interfaces/WhiEng -- 19
 ```
