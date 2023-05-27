@@ -419,7 +419,6 @@ namespace whi_motion_interface
         {
             if (pose_registration_tried_count_ < 3)
             {
-                setPoseRegGoal();
                 // IMPORTANT: DO NOT SEND GOAL DIRECTLY IN ITS CALLBACK DONE,
                 // otherwise it would cause state re-entry bug
                 // using the eventqueue to send goal in separate thread
