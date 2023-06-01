@@ -216,7 +216,8 @@ namespace whi_motion_interface
             }
             else if (Soc >= full_thresh_)
             {
-                if (state_ == whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK)
+                if (state_ == whi_interfaces::WhiBattery::STA_CHARGING ||
+                    state_ == whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK)
                 {
                     if (charger_handshake_)
                     {
