@@ -429,7 +429,8 @@ namespace whi_motion_interface
             else
             {
                 setMoveBaseGoal(&buffer_goal_, false);
-                state_ = whi_interfaces::WhiBattery::STA_NORMAL;
+
+                state_ = whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING;
             }
         }
     }
