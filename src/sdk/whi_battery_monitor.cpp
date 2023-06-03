@@ -353,6 +353,10 @@ namespace whi_motion_interface
         {
             if (exceedMaxTryTime(Feedback->base_position.pose, coarse_goal_, prePose, (nowTime - preTime_).toSec()))
             {
+                // abort first
+                queue_move_base_->produce(
+                    std::bind(&BatteryMonitor::cancelMovebaseGoal, this), "move_base");
+
                 if (!setPoseRegGoal())
                 {
                     queue_move_base_->produce(
@@ -366,6 +370,10 @@ namespace whi_motion_interface
         {
             if (exceedMaxTryTime(Feedback->base_position.pose, buffer_goal_, prePose, (nowTime - preTime_).toSec()))
             {
+                // abort first
+                queue_move_base_->produce(
+                    std::bind(&BatteryMonitor::cancelMovebaseGoal, this), "move_base");
+
                 queue_move_base_->produce(
                     std::bind(&BatteryMonitor::setMoveBaseGoal, this, nullptr, false), "move_base");
 
