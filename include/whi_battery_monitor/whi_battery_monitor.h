@@ -61,6 +61,7 @@ namespace whi_motion_interface
         void setFailedRetry();
         bool exceedMaxTryTime(const geometry_msgs::Pose& SrcPose, const geometry_msgs::Pose& DstPose,
             const geometry_msgs::Pose& PrePose, double TimeSpan);
+        void pubStateMsg(const std::string& Msg);
 
     protected:
         std::shared_ptr<ros::NodeHandle> node_handle_{ nullptr };
@@ -88,6 +89,7 @@ namespace whi_motion_interface
         std::unique_ptr<PoseRegClient> pose_reg_client_{ nullptr };
         int pose_registration_tried_count_{ 0 };
         std::unique_ptr<ros::Subscriber> sub_current_goal_{ nullptr };
+        std::unique_ptr<ros::Publisher> pub_state_{ nullptr };
         EventQueue::UniquePtr queue_move_base_{ nullptr };
         std::thread th_queue_;
         std::atomic_bool terminated_{ false };

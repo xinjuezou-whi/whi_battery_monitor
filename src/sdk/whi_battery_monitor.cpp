@@ -17,6 +17,7 @@ All text above must be included in any redistribution.
 #include <tf2/LinearMath/Quaternion.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.h>
 #include <angles/angles.h>
+#include <std_msgs/String.h>
 
 namespace whi_motion_interface
 {
@@ -127,6 +128,8 @@ namespace whi_motion_interface
 
             sub_current_goal_ = std::make_unique<ros::Subscriber>(node_handle_->subscribe<geometry_msgs::PoseStamped>(
 			    "current_goal", 10, std::bind(&BatteryMonitor::subCallbackCurrentGoal, this, std::placeholders::_1)));
+            pub_state_ = std::make_unique<ros::Publisher>(
+                node_handle_->advertise<std_msgs::String>("charging_state", 10));
         }
 
 #if DEBUG_INTERACTION
@@ -199,6 +202,8 @@ namespace whi_motion_interface
                     else
                     {
                         setMoveBaseGoal(&coarse_goal_, true);
+
+                        pubStateMsg("moving to coarse position of charger");
                     }
 
                     state_ = whi_interfaces::WhiBattery::STA_CHARGING;
@@ -212,6 +217,8 @@ namespace whi_motion_interface
                     setMoveBaseGoal(nullptr, false);
 
                     state_ = whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK;
+
+                    pubStateMsg("SOC is good for task");
                 }
             }
             else if (Soc >= full_thresh_)
@@ -226,9 +233,13 @@ namespace whi_motion_interface
                     else
                     {
                         setMoveBaseGoal(&buffer_goal_, false);
+
+                        pubStateMsg("moving to buffer position");
                     }
 
                     state_ = whi_interfaces::WhiBattery::STA_NORMAL;
+
+                    pubStateMsg("SOC is full");
                 }
             }
         }
@@ -308,6 +319,8 @@ namespace whi_motion_interface
                         std::bind(&BatteryMonitor::setMoveBaseGoal, this, &buffer_goal_, true), "move_base");
 
                     state_ = whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING;
+
+                    pubStateMsg("failed to execute pose registration");
                 }
             }
             else if (State.state_ == actionlib::SimpleClientGoalState::ABORTED)
@@ -520,6 +533,13 @@ namespace whi_motion_interface
         }
 
         return movebase_try_time_ > movebase_try_max_time_ || movebase_stuck_time_ > movebase_try_max_time_;
+    }
+
+    void BatteryMonitor::pubStateMsg(const std::string& Msg)
+    {
+        std_msgs::String msgState;
+        msgState.data.assign(Msg);
+        pub_state_->publish(msgState);
     }
 
 #if DEBUG_INTERACTION
