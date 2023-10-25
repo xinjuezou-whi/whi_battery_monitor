@@ -1,5 +1,5 @@
 /******************************************************************
-battery with canbus if driver instance for xxx brand
+battery with CAN bus IF driver instance for xxx brand
 
 Features:
 - battery operation logic for canbus hardware
@@ -7,7 +7,7 @@ Features:
 
 Written by Xinjue Zou, xinjue.zou@outlook.com
 
-GNU General Public License, check LICENSE for more information.
+Apache License Version 2.0, check LICENSE for more information.
 All text above must be included in any redistribution.
 
 Changelog:
@@ -37,7 +37,7 @@ public:
 	int16_t readSoc() override;
 
 protected:
-	void threadReadCan();
+	void threadRead();
 
 protected:
 	std::string module_;

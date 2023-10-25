@@ -8,7 +8,7 @@ whi_battery_monitor:
   auto_charge:
     enabled: true
     charger_handshake: false
-    coarse_pose: [10.47, 0.65, 141.0] # [x, y, yaw]
+    coarse_pose: [10.9141, -0.146751, 141.299] # [x, y, yaw]
     buffer_pose: [13.5, 3.5, 45.0] # [x, y, yaw]
     positioned_xy_tolerance: 0.05
     failed_retry_delay: 10.0 # second
@@ -18,3 +18,7 @@ whi_battery_monitor:
     protocol_config: /home/whi/catkin_workspace/src/whi_battery_monitor/config/can_protocol.yaml
     bus_addr: can0
     device_addr: 0x101
+  modbus:
+    bus_addr: ttyUSB2
+    device_addr: 0x7e
+    baudrate: 9600

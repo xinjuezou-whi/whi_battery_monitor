@@ -7,7 +7,7 @@ Features:
 
 Written by Xinjue Zou, xinjue.zou@outlook.com
 
-GNU General Public License, check LICENSE for more information.
+Apache License Version 2.0, check LICENSE for more information.
 All text above must be included in any redistribution.
 
 Changelog:
@@ -34,8 +34,8 @@ namespace whi_motion_interface
     class BatteryMonitor
     {
     public:
-        enum Hardware { ON_BOARD = 0, I2C, CAN_BUS, SERIAL, USBCAN, HARDWARE_SUM };
-        static const char* hardware[HARDWARE_SUM];
+        enum Hardware { ON_BOARD = 0, I2C, CAN_BUS, USBCAN, MODBUS, HARDWARE_SUM };
+        static constexpr char* hardware[HARDWARE_SUM] = { "onboard", "i2c", "canbus", "usbcan", "modbus" };;
 
     public:
         BatteryMonitor(std::shared_ptr<ros::NodeHandle>& NodeHandle);

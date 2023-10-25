@@ -8,7 +8,7 @@ Features:
 
 Written by Xinjue Zou, xinjue.zou@outlook.com
 
-GNU General Public License, check LICENSE for more information.
+Apache License Version 2.0, check LICENSE for more information.
 All text above must be included in any redistribution.
 
 Changelog:
@@ -35,12 +35,13 @@ void signalHandler(int Signal)
 int main(int argc, char** argv)
 {
 	/// node version and copyright announcement
-	std::cout << "\nWHI battery monitor VERSION 00.19" << std::endl;
+	std::cout << "\nWHI battery monitor VERSION 00.20.0" << std::endl;
 	std::cout << "Copyright © 2022-2024 Wheel Hub Intelligent Co.,Ltd. All rights reserved\n" << std::endl;
 
 	/// ros infrastructure
-	ros::init(argc, argv, "whi_battery_monitor");
-	auto nodeHandle = std::make_shared<ros::NodeHandle>();
+	std::string nodeName("whi_battery_monitor");
+	ros::init(argc, argv, nodeName);
+	auto nodeHandle = std::make_shared<ros::NodeHandle>(nodeName);
 
 	/// node logic
 	auto monitor = std::make_unique<whi_motion_interface::BatteryMonitor>(nodeHandle);
@@ -68,7 +69,7 @@ int main(int argc, char** argv)
 	spinner.spin();
 #endif
 
-	std::cout << "whi_battery_monitor exited" << std::endl;
+	std::cout << nodeName << " exited" << std::endl;
 
 	return 0;
 }

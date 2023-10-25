@@ -3,7 +3,7 @@
   <!-- arguments -->
   <arg name="robot_name" default=""/>
   <!-- params -->
-  <rosparam file="$(find whi_battery_monitor)/config/battery_hardware.yaml" command="load" subst_value="true"/>
+  <rosparam file="$(find whi_battery_monitor)/config/config.yaml" command="load" subst_value="true"/>
 
   <!-- hardware interface -->
   <node name="whi_battery_monitor" pkg="whi_battery_monitor" type="whi_battery_monitor_node" output="screen"/>

@@ -12,6 +12,7 @@ find_package(catkin REQUIRED COMPONENTS
   std_msgs
   tf
   move_base_msgs
+  serial
   whi_interfaces
 )
 

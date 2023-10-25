@@ -7,12 +7,13 @@ Features:
 
 Written by Xinjue Zou, xinjue.zou@outlook.com
 
-GNU General Public License, check LICENSE for more information.
+Apache License Version 2.0, check LICENSE for more information.
 All text above must be included in any redistribution.
 
 ******************************************************************/
 #include "whi_battery_monitor/whi_battery_monitor.h"
 #include "whi_battery_monitor/battery_canbus.h"
+#include "whi_battery_monitor/battery_modbus.h"
 
 #include <tf2/LinearMath/Quaternion.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.h>
@@ -21,8 +22,6 @@ All text above must be included in any redistribution.
 
 namespace whi_motion_interface
 {
-    const char* BatteryMonitor::hardware[HARDWARE_SUM] = { "onboard", "i2c", "canbus", "serial", "usbcan" };
-
     BatteryMonitor::BatteryMonitor(std::shared_ptr<ros::NodeHandle>& NodeHandle)
         : node_handle_(NodeHandle), queue_move_base_(std::make_unique<EventQueue>(false))
     {
@@ -44,27 +43,40 @@ namespace whi_motion_interface
         // drivers
         std::string frameId;
         std::string dataTopic;
-        node_handle_->param("whi_battery_monitor/frame_id", frameId, std::string("base_link"));
-        node_handle_->param("whi_battery_monitor/data_topic", dataTopic, std::string("battery_data"));
-        node_handle_->param("whi_battery_monitor/charge_thresh", charge_thresh_, 20);
-        node_handle_->param("whi_battery_monitor/ready_thresh", ready_thresh_, 80);
-        node_handle_->param("whi_battery_monitor/full_thresh", full_thresh_, 100);
+        node_handle_->param("frame_id", frameId, std::string("base_link"));
+        node_handle_->param("data_topic", dataTopic, std::string("battery_data"));
+        node_handle_->param("charge_thresh", charge_thresh_, 20);
+        node_handle_->param("ready_thresh", ready_thresh_, 80);
+        node_handle_->param("full_thresh", full_thresh_, 100);
 
         std::string hardwareStr;
-        node_handle_->param("whi_battery_monitor/hardware", hardwareStr, std::string(hardware[ON_BOARD]));
-        if (hardwareStr == hardware[CAN_BUS])
+        node_handle_->param("hardware", hardwareStr, std::string(hardware[ON_BOARD]));
+        if (hardwareStr == hardware[MODBUS])
         {
             std::string busAddr;
             int deviceAddr = 0;
             std::string protocolConfig;
-            node_handle_->param("whi_battery_monitor/canbus/bus_addr", busAddr, std::string("can0"));
-            node_handle_->param("whi_battery_monitor/canbus/device_addr", deviceAddr, 0);
-            node_handle_->param("whi_battery_monitor/canbus/protocol_config", protocolConfig, std::string());
+            node_handle_->param("canbus/bus_addr", busAddr, std::string("can0"));
+            node_handle_->param("canbus/device_addr", deviceAddr, 0);
+            node_handle_->param("canbus/protocol_config", protocolConfig, std::string());
 
             battery_inst_ = std::make_unique<BatteryCanbus>(node_handle_, busAddr, deviceAddr);
             battery_inst_->parseProtocol(protocolConfig);
             battery_inst_->setChargeThresh((uint16_t)(charge_thresh_), (uint16_t)(ready_thresh_),
                 (uint16_t)(full_thresh_));
+        }
+        else if (hardwareStr == hardware[CAN_BUS])
+        {
+            std::string busAddr;
+            int deviceAddr = 0;
+            int baudrate = 9600;
+            std::string protocolConfig;
+            node_handle_->param("modbus/bus_addr", busAddr, std::string("ttyUSB0"));
+            node_handle_->param("modbus/device_addr", deviceAddr, 0);
+            node_handle_->param("modbus/baudrate", baudrate, 9600);
+            node_handle_->param("modbus/protocol_config", protocolConfig, std::string());
+
+            battery_inst_ = std::make_unique<BatteryModbus>(node_handle_, busAddr, deviceAddr, baudrate);
         }
         else
         {
@@ -73,17 +85,17 @@ namespace whi_motion_interface
         battery_inst_->setPublishParams(frameId, dataTopic);
 
         // auto charge mechanism
-        node_handle_->param("whi_battery_monitor/auto_charge/enabled", auto_charge_active_, true);
-        node_handle_->param("whi_battery_monitor/auto_charge/charger_handshake", charger_handshake_, true);
+        node_handle_->param("auto_charge/enabled", auto_charge_active_, true);
+        node_handle_->param("auto_charge/charger_handshake", charger_handshake_, true);
         if (auto_charge_active_)
         {
-            node_handle_->param("whi_battery_monitor/auto_charge/positioned_xy_tolerance", xy_tolerance_, 0.05);
-            node_handle_->param("whi_battery_monitor/auto_charge/failed_retry_delay", failed_retry_delay_, 10.0);
-            node_handle_->param("whi_battery_monitor/auto_charge/move_base_max_try_time", movebase_try_max_time_, 10.0);
+            node_handle_->param("auto_charge/positioned_xy_tolerance", xy_tolerance_, 0.05);
+            node_handle_->param("auto_charge/failed_retry_delay", failed_retry_delay_, 10.0);
+            node_handle_->param("auto_charge/move_base_max_try_time", movebase_try_max_time_, 10.0);
 
             std::vector<double> coarseList;
             std::vector<double> bufferList;
-            if (!node_handle_->getParam("whi_battery_monitor/auto_charge/coarse_pose", coarseList))
+            if (!node_handle_->getParam("auto_charge/coarse_pose", coarseList))
             {
                 coarseList.resize(3);
             }
@@ -94,7 +106,7 @@ namespace whi_motion_interface
                     coarseList.resize(3);
                 }
             }
-            if (!node_handle_->getParam("whi_battery_monitor/auto_charge/buffer_pose", bufferList))
+            if (!node_handle_->getParam("auto_charge/buffer_pose", bufferList))
             {
                 for (size_t i = 0; i < 2; ++i)
                 {
@@ -139,7 +151,7 @@ namespace whi_motion_interface
 #endif
 
         // spinner
-        node_handle_->param("whi_battery_monitor/loop_hz", loop_hz_, 10.0);
+        node_handle_->param("loop_hz", loop_hz_, 10.0);
         ros::Duration updateFreq = ros::Duration(1.0 / loop_hz_);
         non_realtime_loop_ = std::make_unique<ros::Timer>(
             node_handle_->createTimer(updateFreq, std::bind(&BatteryMonitor::update, this, std::placeholders::_1)));
