@@ -46,12 +46,6 @@ BatteryModbus::BatteryModbus(std::shared_ptr<ros::NodeHandle>& NodeHandle,
 
 BatteryModbus::~BatteryModbus()
 {
-	terminated_.store(true);
-	if (th_read_.joinable())
-	{
-		th_read_.join();
-	}
-
 	if (serial_inst_)
 	{
 		serial_inst_->close();
@@ -60,29 +54,84 @@ BatteryModbus::~BatteryModbus()
 
 void BatteryModbus::request()
 {
-	// if (bus_)
+	if (serial_inst_)
 	{
-		uint32_t baseAddr = 0;
-        std::vector<uint8_t> data;
-		int frameType = protocol_->composeCommand("request", params_, baseAddr, data);
-		if (frameType != Protocol::FRAME_NONE)
-		{
-			uint32_t addr = baseAddr + device_addr_;
-			size_t len = sizeof(data);
-			if (frameType == Protocol::FRAME_REMOTE)
-			{
-				len = 1;
-			}
-			// bus_->write(addr, len, data.data());
-		}
-
 		if (protocol_->static_commands_map_)
 		{
 			for (const auto& param : *(protocol_->static_commands_map_))
 			{
-				uint32_t addr = param.second.is_absolute_base_ ?
-					param.second.base_addr_ : param.second.base_addr_ + device_addr_;
-				// bus_->write(addr, param.second.data_.size(), param.second.data_.data());
+				if (param.second.variables_map_.empty())
+				{
+					serial_inst_->write(param.second.data_.data(), param.second.data_.size());
+					usleep(param.second.delay_);
+				}
+				else
+				{
+					std::vector<uint8_t> data = param.second.data_;
+					for (const auto& variable : param.second.variables_map_)
+					{
+						if (variable.first == "device_addr")
+						{
+							data[variable.second] += device_addr_;
+						}
+						else if (variable.first == "checksum")
+						{
+							data[variable.second] = checksum(data.data(), variable.second);
+						}
+					}
+					serial_inst_->write(data.data(), data.size());
+					usleep(param.second.delay_);
+				}
+			}
+
+			int tryCount = 0;
+			const int MAX_TRY_COUNT = 3;
+			size_t count = 0;
+			while ((count = serial_inst_->available()) <= 0 && tryCount++ < MAX_TRY_COUNT)
+			{
+				std::this_thread::sleep_for(std::chrono::milliseconds(50));
+			}
+
+			if (tryCount < MAX_TRY_COUNT)
+			{
+				unsigned char rbuff[count];
+				size_t readNum = serial_inst_->read(rbuff, count);
+				for (const auto& param : *(protocol_->feedbacks_map_))
+				{
+					if (rbuff[0] == param.second.base_addr_)
+					{
+						uint8_t maxIndex = 0;
+						for (const auto& byte : param.second.bytes_)
+						{
+							if (byte.index_ > maxIndex)
+							{
+								maxIndex = byte.index_;
+							}
+						}
+
+						if (readNum > maxIndex)
+						{
+							uint16_t value = 0;
+							size_t count = param.second.bytes_.size();
+							for (size_t i = 0; i < count - 1; ++i)
+							{
+								value |= uint8_t(rbuff[param.second.bytes_[i].index_]) <<
+									param.second.bytes_[i].shift_.bits_;
+							}
+							value |= int8_t(rbuff[param.second.bytes_[count - 1].index_]) <<
+								param.second.bytes_[count - 1].shift_.bits_;
+							value = uint16_t(value / param.second.divider_ * param.second.multiplier_
+								+ param.second.additioner_);
+							params_.params_map_[param.first] = value;
+
+							if (pub_data_ && tf_broadcaster_)
+							{
+								// publish the data
+								publish(&params_);
+							}
+						}
+					}
+				}
 			}
 		}
 	}
@@ -96,10 +145,10 @@ void BatteryModbus::publish(void* Data)
 	batData.header.seq = seq_++;
 
 	auto params = (OperatingParams*)Data;
-	if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
+	if (auto search = params->params_map_.find("read_soh"); search != params->params_map_.end())
 	{
-		batData.state = search->second > 0 ?
-			whi_interfaces::WhiBattery::STA_CHARGING : whi_interfaces::WhiBattery::STA_NORMAL;
+		batData.soh = uint16_t(search->second);
+		batData.soh = batData.soh > 100 ? 100 : batData.soh;
 	}
 	if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
 	{
@@ -113,10 +162,10 @@ void BatteryModbus::publish(void* Data)
 
 void BatteryModbus::parseProtocol(const std::string& ProtocolConfig)
 {
-	// if (bus_)
-	// {
-	// 	protocol_->parseProtocol(ProtocolConfig);
-	// }
+	if (serial_inst_)
+	{
+		protocol_->parseProtocol(ProtocolConfig);
+	}
 }
 
 int16_t BatteryModbus::readSoc()
@@ -132,51 +181,15 @@ int16_t BatteryModbus::readSoc()
 	}
 }
 
-void BatteryModbus::threadRead()
+int16_t BatteryModbus::readSoh()
 {
-	const int DATA_LEN = 8;
-	const int DATA_LEN_MIN = 4;
-
-	while (!terminated_.load())
+	std::lock_guard<std::mutex> lock(soc_mtx_);
+	if (auto search = params_.params_map_.find("read_soh"); search != params_.params_map_.end())
 	{
-		uint32_t id = 0;
-		uint8_t read[DATA_LEN] = { 0 };
-// 		if (/*bus_ &&*/ protocol_->feedback_map_ /*&& bus_->eventTriggered(id, read) >= DATA_LEN_MIN*/)
-// 		{
-// 			for (const auto& param : *(protocol_->feedback_map_))
-// 			{
-// 				uint32_t addr = param.second.is_absolute_base_ ?
-// 					param.second.base_addr_ : param.second.base_addr_ + device_addr_;
-// 				if (id == addr)
-// 				{
-// 					int16_t value = 0;
-// 					size_t count = param.second.bytes_.size();
-// 					for (size_t i = 0; i < count - 1; ++i)
-// 					{
-// 						value |= uint8_t(read[param.second.bytes_[i].index_]) <<
-// 							param.second.bytes_[i].shift_.bits_;
-// 					}
-// 					value |= int8_t(read[param.second.bytes_[count - 1].index_]) <<
-// 						param.second.bytes_[count - 1].shift_.bits_;
-
-// 					value = value * param.second.multiplier_ + param.second.additioner_;
-// 					{
-// 						std::lock_guard<std::mutex> lock(soc_mtx_);
-// 						params_.params_map_[param.first] = value;
-// 					}
-					
-// 				}
-// 			}
-
-// 			if (pub_data_ && tf_broadcaster_)
-// 			{
-// 				// publish the data
-// 				publish(&params_);
-// 			}
-
-// #ifdef DEBUG
-// 			std::cout << "val " << val << " raw " << int(read[5]) << " " << int(read[4]) << std::endl;
-// #endif
-// 		}
+		return search->second;
+	}
+	else
+	{
+		return -1;
 	}
 }

@@ -1,0 +1,14 @@
+static_commands:
+  - param: acquire_state
+    data: [0x3a, 0x7e, 0x01, 0x01, 0x1e, 0x00, 0x00]
+    variables: { 1: device_addr, 6: checksum }
+feedbacks:
+  - param: read_soc
+    base_addr: 0x3b
+    absolute_base: true
+    bytes: { 10: 8, 11: 0 }
+    multiplier: 0.02
+  - param: read_soh
+    base_addr: 0x3b
+    absolute_base: true
+    bytes: { 12: 8, 13: 0 }

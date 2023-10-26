@@ -40,17 +40,13 @@ public:
 	void publish(void* Data) override;
 	void parseProtocol(const std::string& ProtocolConfig) override;
 	int16_t readSoc() override;
-
-protected:
-	void threadRead();
+	int16_t readSoh() override;
 
 protected:
 	std::string module_;
 	uint32_t device_addr_{ 0x01 };
 	int baudrate_{ 9600 };
 	std::unique_ptr<serial::Serial> serial_inst_{ nullptr };
-	std::thread th_read_;
-	std::atomic_bool terminated_{ false };
 	std::unique_ptr<Protocol> protocol_{ nullptr };
 	OperatingParams params_;
 };

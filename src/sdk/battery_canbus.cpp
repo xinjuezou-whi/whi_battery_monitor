@@ -116,6 +116,19 @@ int16_t BatteryCanbus::readSoc()
 	}
 }
 
+int16_t BatteryCanbus::readSoh()
+{
+	std::lock_guard<std::mutex> lock(soc_mtx_);
+	if (auto search = params_.params_map_.find("read_soh"); search != params_.params_map_.end())
+	{
+		return search->second;
+	}
+	else
+	{
+		return -1;
+	}
+}
+
 void BatteryCanbus::threadRead()
 {
 	const int DATA_LEN = 8;

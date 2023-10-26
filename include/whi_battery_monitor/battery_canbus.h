@@ -35,6 +35,7 @@ public:
 	void publish(void* Data) override;
 	void parseProtocol(const std::string& ProtocolConfig) override;
 	int16_t readSoc() override;
+	int16_t readSoh() override;
 
 protected:
 	void threadRead();

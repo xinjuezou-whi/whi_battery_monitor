@@ -52,6 +52,7 @@ public:
 	virtual void publish(void* Data) = 0;
 	virtual void parseProtocol(const std::string& ProtocolConfig) = 0;
 	virtual int16_t readSoc() = 0;
+	virtual int16_t readSoh() = 0;
 
 protected:
 	std::shared_ptr<ros::NodeHandle> node_handle_{ nullptr };
