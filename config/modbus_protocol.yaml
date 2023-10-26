@@ -1,5 +1,6 @@
 static_commands:
   - param: acquire_state
+    base_addr: 0x00
     data: [0x3a, 0x7e, 0x01, 0x01, 0x1e, 0x00, 0x00]
     variables: { 1: device_addr, 6: checksum }
 feedbacks:

@@ -51,7 +51,7 @@ namespace whi_motion_interface
 
         std::string hardwareStr;
         node_handle_->param("hardware", hardwareStr, std::string(hardware[ON_BOARD]));
-        if (hardwareStr == hardware[MODBUS])
+        if (hardwareStr == hardware[CAN_BUS])
         {
             std::string busAddr;
             int deviceAddr = 0;
@@ -65,7 +65,7 @@ namespace whi_motion_interface
             battery_inst_->setChargeThresh((uint16_t)(charge_thresh_), (uint16_t)(ready_thresh_),
                 (uint16_t)(full_thresh_));
         }
-        else if (hardwareStr == hardware[CAN_BUS])
+        else if (hardwareStr == hardware[MODBUS])
         {
             std::string busAddr;
             int deviceAddr = 0;
@@ -77,6 +77,9 @@ namespace whi_motion_interface
             node_handle_->param("modbus/protocol_config", protocolConfig, std::string());
 
             battery_inst_ = std::make_unique<BatteryModbus>(node_handle_, busAddr, deviceAddr, baudrate);
+            battery_inst_->parseProtocol(protocolConfig);
+            battery_inst_->setChargeThresh((uint16_t)(charge_thresh_), (uint16_t)(ready_thresh_),
+                (uint16_t)(full_thresh_));
         }
         else
         {

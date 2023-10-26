@@ -44,7 +44,7 @@ BatteryCanbus::~BatteryCanbus()
 
 void BatteryCanbus::request()
 {
-	if (bus_)
+	if (bus_ && protocol_)
 	{
 		uint32_t baseAddr = 0;
         std::vector<uint8_t> data;

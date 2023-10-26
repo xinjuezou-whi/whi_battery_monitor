@@ -7,7 +7,7 @@ Features:
 
 Dependencies:
 - sudo apt install ros-<ros distro>-serial
-- sudo usermod -a -G dialout <user name>, the reboot
+- sudo usermod -a -G dialout <user name>, then reboot
 
 Written by Xinjue Zou, xinjue.zou@outlook.com
 
@@ -40,7 +40,7 @@ BatteryModbus::BatteryModbus(std::shared_ptr<ros::NodeHandle>& NodeHandle,
 	}
 	catch (serial::IOException& e)
 	{
-		ROS_FATAL_STREAM_NAMED("failed to open serial %s", BusAddr.c_str());
+		ROS_FATAL_STREAM("failed to open serial " << BusAddr);
 	}
 }
 
@@ -56,7 +56,7 @@ void BatteryModbus::request()
 {
 	if (serial_inst_)
 	{
-		if (protocol_->static_commands_map_)
+		if (protocol_ && protocol_->static_commands_map_)
 		{
 			for (const auto& param : *(protocol_->static_commands_map_))
 			{
@@ -79,6 +79,14 @@ void BatteryModbus::request()
 							data[variable.second] = checksum(data.data(), variable.second);
 						}
 					}
+#ifdef DEBUG
+	std::cout << "write ";
+	for (const auto& it : data)
+	{
+		std::cout << int(it) << ",";
+	}
+	std::cout << std::endl;
+#endif
 					serial_inst_->write(data.data(), data.size());
 					usleep(param.second.delay_);
 				}
@@ -98,6 +106,14 @@ void BatteryModbus::request()
 				size_t readNum = serial_inst_->read(rbuff, count);
 				for (const auto& param : *(protocol_->feedbacks_map_))
 				{
+#ifndef DEBUG
+	std::cout << "read " << readNum << std::endl;
+	for (int i = 0; i < readNum; ++i)
+	{
+		std::cout << int(rbuff[i]) << ",";
+	}
+	std::cout << std::endl;
+#endif
 					if (rbuff[0] == param.second.base_addr_)
 					{
 						uint8_t maxIndex = 0;
@@ -123,6 +139,9 @@ void BatteryModbus::request()
 							value = uint16_t(value / param.second.divider_ * param.second.multiplier_
 								+ param.second.additioner_);
 							params_.params_map_[param.first] = value;
+#ifndef DEBUG
+	std::cout << "param " << value << std::endl;
+#endif
 
 							if (pub_data_ && tf_broadcaster_)
 							{
@@ -164,6 +183,7 @@ void BatteryModbus::parseProtocol(const std::string& ProtocolConfig)
 {
 	if (serial_inst_)
 	{
+		protocol_ = std::make_unique<Protocol>();
 		protocol_->parseProtocol(ProtocolConfig);
 	}
 }

@@ -27,7 +27,7 @@ Changelog:
 #include <thread>
 #include <atomic>
 
-#define DEBUG_INTERACTION 1
+#define DEBUG_INTERACTION 0
 
 namespace whi_motion_interface
 {

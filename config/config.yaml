@@ -19,6 +19,7 @@ whi_battery_monitor:
     bus_addr: can0
     device_addr: 0x101
   modbus:
-    bus_addr: ttyUSB2
+    protocol_config: /home/whi/catkin_workspace/src/whi_battery_monitor/config/modbus_protocol.yaml
+    bus_addr: /dev/ttyUSB2
     device_addr: 0x7e
     baudrate: 9600
