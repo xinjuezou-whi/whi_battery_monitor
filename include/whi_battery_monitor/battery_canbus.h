@@ -17,7 +17,7 @@ Changelog:
 #pragma once
 #include "battery_base.h"
 #include "canbus.h"
-#include "protocol_def.h"
+#include <whi_motion_interface/protocol_def.h>
 
 #include <thread>
 

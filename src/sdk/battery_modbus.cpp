@@ -62,11 +62,12 @@ void BatteryModbus::request()
 {
 	// if (bus_)
 	{
-        std::array<uint8_t, 8> data;
-		int frameType = protocol_->composeCommand(params_, data);
+		uint32_t baseAddr = 0;
+        std::vector<uint8_t> data;
+		int frameType = protocol_->composeCommand("request", params_, baseAddr, data);
 		if (frameType != Protocol::FRAME_NONE)
 		{
-			uint32_t addr = protocol_->command_pair_->first + device_addr_;
+			uint32_t addr = baseAddr + device_addr_;
 			size_t len = sizeof(data);
 			if (frameType == Protocol::FRAME_REMOTE)
 			{
@@ -140,42 +141,42 @@ void BatteryModbus::threadRead()
 	{
 		uint32_t id = 0;
 		uint8_t read[DATA_LEN] = { 0 };
-		if (/*bus_ &&*/ protocol_->feedback_map_ /*&& bus_->eventTriggered(id, read) >= DATA_LEN_MIN*/)
-		{
-			for (const auto& param : *(protocol_->feedback_map_))
-			{
-				uint32_t addr = param.second.is_absolute_base_ ?
-					param.second.base_addr_ : param.second.base_addr_ + device_addr_;
-				if (id == addr)
-				{
-					int16_t value = 0;
-					size_t count = param.second.bytes_.size();
-					for (size_t i = 0; i < count - 1; ++i)
-					{
-						value |= uint8_t(read[param.second.bytes_[i].index_]) <<
-							param.second.bytes_[i].shift_.bits_;
-					}
-					value |= int8_t(read[param.second.bytes_[count - 1].index_]) <<
-						param.second.bytes_[count - 1].shift_.bits_;
+// 		if (/*bus_ &&*/ protocol_->feedback_map_ /*&& bus_->eventTriggered(id, read) >= DATA_LEN_MIN*/)
+// 		{
+// 			for (const auto& param : *(protocol_->feedback_map_))
+// 			{
+// 				uint32_t addr = param.second.is_absolute_base_ ?
+// 					param.second.base_addr_ : param.second.base_addr_ + device_addr_;
+// 				if (id == addr)
+// 				{
+// 					int16_t value = 0;
+// 					size_t count = param.second.bytes_.size();
+// 					for (size_t i = 0; i < count - 1; ++i)
+// 					{
+// 						value |= uint8_t(read[param.second.bytes_[i].index_]) <<
+// 							param.second.bytes_[i].shift_.bits_;
+// 					}
+// 					value |= int8_t(read[param.second.bytes_[count - 1].index_]) <<
+// 						param.second.bytes_[count - 1].shift_.bits_;
 
-					value = value * param.second.multiplier_ + param.second.additioner_;
-					{
-						std::lock_guard<std::mutex> lock(soc_mtx_);
-						params_.params_map_[param.first] = value;
-					}
+// 					value = value * param.second.multiplier_ + param.second.additioner_;
+// 					{
+// 						std::lock_guard<std::mutex> lock(soc_mtx_);
+// 						params_.params_map_[param.first] = value;
+// 					}
 					
-				}
-			}
+// 				}
+// 			}
 
-			if (pub_data_ && tf_broadcaster_)
-			{
-				// publish the data
-				publish(&params_);
-			}
+// 			if (pub_data_ && tf_broadcaster_)
+// 			{
+// 				// publish the data
+// 				publish(&params_);
+// 			}
 
-#ifdef DEBUG
-			std::cout << "val " << val << " raw " << int(read[5]) << " " << int(read[4]) << std::endl;
-#endif
-		}
+// #ifdef DEBUG
+// 			std::cout << "val " << val << " raw " << int(read[5]) << " " << int(read[4]) << std::endl;
+// #endif
+// 		}
 	}
 }

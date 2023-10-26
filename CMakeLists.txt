@@ -14,6 +14,7 @@ find_package(catkin REQUIRED COMPONENTS
   move_base_msgs
   serial
   whi_interfaces
+  whi_motion_interface
 )
 
 ## System dependencies are found with CMake's conventions

@@ -16,7 +16,7 @@ Changelog:
 ******************************************************************/
 #pragma once
 #include "battery_base.h"
-#include "event_queue.h"
+#include <whi_motion_interface/event_queue.h>
 
 #include <geometry_msgs/PoseStamped.h>
 #include <move_base_msgs/MoveBaseAction.h>

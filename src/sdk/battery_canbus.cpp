@@ -46,11 +46,12 @@ void BatteryCanbus::request()
 {
 	if (bus_)
 	{
-        std::array<uint8_t, 8> data;
-		int frameType = protocol_->composeCommand(params_, data);
+		uint32_t baseAddr = 0;
+        std::vector<uint8_t> data;
+		int frameType = protocol_->composeCommand("request", params_, baseAddr, data);
 		if (frameType != Protocol::FRAME_NONE)
 		{
-			uint32_t addr = protocol_->command_pair_->first + device_addr_;
+			uint32_t addr = baseAddr + device_addr_;
 			size_t len = sizeof(data);
 			if (frameType == Protocol::FRAME_REMOTE)
 			{
@@ -124,9 +125,9 @@ void BatteryCanbus::threadRead()
 	{
 		uint32_t id = 0;
 		uint8_t read[DATA_LEN] = { 0 };
-		if (bus_ && protocol_->feedback_map_ && bus_->eventTriggered(id, read) >= DATA_LEN_MIN)
+		if (protocol_ && protocol_->feedbacks_map_ && bus_ && bus_->eventTriggered(id, read) >= DATA_LEN_MIN)
 		{
-			for (const auto& param : *(protocol_->feedback_map_))
+			for (const auto& param : *(protocol_->feedbacks_map_))
 			{
 				uint32_t addr = param.second.is_absolute_base_ ?
 					param.second.base_addr_ : param.second.base_addr_ + device_addr_;
