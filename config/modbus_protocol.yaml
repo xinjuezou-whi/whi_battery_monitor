@@ -7,9 +7,9 @@ feedbacks:
   - param: read_soc
     base_addr: 0x3b
     absolute_base: true
-    bytes: { 10: 8, 11: 0 }
+    bytes: { 10: 0, 11: 8 }
     multiplier: 0.02
   - param: read_soh
     base_addr: 0x3b
     absolute_base: true
-    bytes: { 12: 8, 13: 0 }
+    bytes: { 12: 0, 13: 8 }

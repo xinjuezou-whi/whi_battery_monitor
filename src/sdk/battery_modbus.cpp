@@ -72,7 +72,7 @@ void BatteryModbus::request()
 					{
 						if (variable.first == "device_addr")
 						{
-							data[variable.second] += device_addr_;
+							data[variable.second] = device_addr_;
 						}
 						else if (variable.first == "checksum")
 						{
@@ -80,12 +80,12 @@ void BatteryModbus::request()
 						}
 					}
 #ifdef DEBUG
-	std::cout << "write ";
-	for (const auto& it : data)
-	{
-		std::cout << int(it) << ",";
-	}
-	std::cout << std::endl;
+					std::cout << "write ";
+					for (const auto& it : data)
+					{
+						std::cout << int(it) << ",";
+					}
+					std::cout << std::endl;
 #endif
 					serial_inst_->write(data.data(), data.size());
 					usleep(param.second.delay_);
@@ -99,20 +99,19 @@ void BatteryModbus::request()
 			{
 				std::this_thread::sleep_for(std::chrono::milliseconds(50));
 			}
-
 			if (tryCount < MAX_TRY_COUNT)
 			{
 				unsigned char rbuff[count];
 				size_t readNum = serial_inst_->read(rbuff, count);
 				for (const auto& param : *(protocol_->feedbacks_map_))
 				{
-#ifndef DEBUG
-	std::cout << "read " << readNum << std::endl;
-	for (int i = 0; i < readNum; ++i)
-	{
-		std::cout << int(rbuff[i]) << ",";
-	}
-	std::cout << std::endl;
+#ifdef DEBUG
+					std::cout << "read " << readNum << std::endl;
+					for (int i = 0; i < readNum; ++i)
+					{
+						std::cout << int(rbuff[i]) << ",";
+					}
+					std::cout << std::endl;
 #endif
 					if (rbuff[0] == param.second.base_addr_)
 					{
@@ -139,9 +138,6 @@ void BatteryModbus::request()
 							value = uint16_t(value / param.second.divider_ * param.second.multiplier_
 								+ param.second.additioner_);
 							params_.params_map_[param.first] = value;
-#ifndef DEBUG
-	std::cout << "param " << value << std::endl;
-#endif
 
 							if (pub_data_ && tf_broadcaster_)
 							{
