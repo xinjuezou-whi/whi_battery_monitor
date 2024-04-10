@@ -9,7 +9,7 @@ static_commands:
   - group: acuire_state
     params:
       - param: 'acquire_state'
-        data: [0x52]
+        data: [0x00]
         base_addr: 0x100
         absolute_base: true
 feedbacks:

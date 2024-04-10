@@ -5,15 +5,16 @@ Features:
 - SocketCAN
 - xxx
 
-Written by Xinjue Zou, xinjue.zou@outlook.com
+Written by Xinjue Zou, xinjue.zou.whi@gmail.com
 
-GNU General Public License, check LICENSE for more information.
+Apache License Version 2.0, check LICENSE for more information.
 All text above must be included in any redistribution.
 
 Changelog:
 2021-07-03: Initial version
 2021-08-29: Update declaration based on new coding formatting
-2021-xx-xx: xxx
+2024-01-22: Add extended frame support
+2024-xx-xx: xxx
 ******************************************************************/
 #pragma once
 #include <net/if.h>
@@ -44,6 +45,7 @@ public:
 	ssize_t read(unsigned int& ID, unsigned char* Data);
 	bool write(unsigned int ID, size_t Len, const unsigned char* Data);
 	std::size_t eventTriggered(unsigned int& ID, unsigned char* Data);
+	bool isExtended(unsigned int ID) const;
 
 protected:
 	struct IfInfo // bundled information per open socket

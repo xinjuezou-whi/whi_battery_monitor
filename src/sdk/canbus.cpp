@@ -5,12 +5,13 @@ Features:
 - SocketCAN
 - xxx
 
-Written by Xinjue Zou, xinjue.zou@outlook.com
+Written by Xinjue Zou, xinjue.zou.whi@gmail.com
 
-GNU General Public License, check LICENSE for more information.
+Apache License Version 2.0, check LICENSE for more information.
 All text above must be included in any redistribution.
+
 ******************************************************************/
-#include "whi_battery_monitor/canbus.h"
+#include "whi_motion_interface/canbus.h"
 #include <string.h>
 #include <unistd.h>
 #include <iostream>
@@ -136,6 +137,10 @@ bool CanBus::write(unsigned int ID, size_t Len, const unsigned char* Data)
 	{
 		struct can_frame frame;
 		frame.can_id = ID;
+		if (isExtended(frame.can_id))
+		{
+			frame.can_id |= CAN_EFF_FLAG;
+		}
 		frame.can_dlc = static_cast<unsigned char>(Len);
 		memcpy(frame.data, Data, frame.can_dlc);
 
@@ -202,4 +207,9 @@ std::size_t CanBus::eventTriggered(unsigned int& ID, unsigned char* Data)
 	fflush(stdout);
 
 	return readCount;
+}
+
+bool CanBus::isExtended(unsigned int ID) const
+{
+	return (ID & 0xffff0000) == 0 ? false : true;
 }
