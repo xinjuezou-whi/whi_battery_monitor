@@ -430,7 +430,7 @@ namespace whi_motion_interface
 	    }
 
         whi_interfaces::PoseRegistrationGoal goalMsg;
-        goalMsg.acting = "acting";
+        // goalMsg.target_pose = pose of charger pattern; // TODO
 
 	    pose_reg_client_->sendGoal(goalMsg,
             std::bind(&BatteryMonitor::callbackPoseRegGoalDone, this, std::placeholders::_1, std::placeholders::_2),
