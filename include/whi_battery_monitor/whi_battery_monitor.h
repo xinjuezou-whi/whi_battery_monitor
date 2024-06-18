@@ -35,7 +35,7 @@ namespace whi_motion_interface
     {
     public:
         enum Hardware { ON_BOARD = 0, I2C, CAN_BUS, USBCAN, MODBUS, HARDWARE_SUM };
-        static constexpr char* hardware[HARDWARE_SUM] = { "onboard", "i2c", "canbus", "usbcan", "modbus" };;
+        static constexpr char* hardware[HARDWARE_SUM] = { "onboard", "i2c", "canbus", "usbcan", "modbus" };
 
     public:
         BatteryMonitor(std::shared_ptr<ros::NodeHandle>& NodeHandle);
