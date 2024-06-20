@@ -271,7 +271,7 @@ namespace whi_motion_interface
         ROS_INFO("Waiting for the move_base action server to come up");
 	    while (!movebase_client_->waitForServer(ros::Duration(1.0)))
 	    {
-		    printf("can't set the goal to move_base, please check if the action server is on\n");
+            ROS_WARN_STREAM("can't set the goal to move_base, please check if the action server is on");
 		    return false;
 	    }
 
@@ -425,7 +425,7 @@ namespace whi_motion_interface
         ROS_INFO("Waiting for the pose_registration action server to come up");
 	    while (!pose_reg_client_->waitForServer(ros::Duration(1.0)))
 	    {
-		    printf("can't set the goal to pose_registration, please check if the action server is on\n");
+            ROS_WARN_STREAM("can't set the goal to pose_registration, please check if the action server is on");
 		    return false;
 	    }
 
