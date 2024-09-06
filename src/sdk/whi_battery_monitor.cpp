@@ -20,6 +20,7 @@ All text above must be included in any redistribution.
 #include <angles/angles.h>
 #include <std_msgs/String.h>
 
+
 namespace whi_motion_interface
 {
     BatteryMonitor::BatteryMonitor(std::shared_ptr<ros::NodeHandle>& NodeHandle)
@@ -158,6 +159,12 @@ namespace whi_motion_interface
         ros::Duration updateFreq = ros::Duration(1.0 / loop_hz_);
         non_realtime_loop_ = std::make_unique<ros::Timer>(
             node_handle_->createTimer(updateFreq, std::bind(&BatteryMonitor::update, this, std::placeholders::_1)));
+        std::string service;
+        node_handle_->param("preempted_service", service, std::string("check_newgoal"));
+        ros::Duration updateFreq2 = ros::Duration(1.0 / 10.0);
+        check_move_base_ = std::make_unique<ros::Timer>(
+            node_handle_->createTimer(updateFreq2, std::bind(&BatteryMonitor::checkmovebase, this, std::placeholders::_1)));   
+        check_newgoal_client_ = node_handle_->serviceClient<std_srvs::SetBool>(service.c_str()); 
     }
 
     void BatteryMonitor::update(const ros::TimerEvent& Event)
@@ -216,7 +223,7 @@ namespace whi_motion_interface
                     }
                     else
                     {
-                        setMoveBaseGoal(&coarse_goal_, true);
+                        setMoveBaseGoal(&coarse_goal_, BLOCK);
 
                         pubStateMsg("moving to coarse position of charger");
                     }
@@ -229,7 +236,7 @@ namespace whi_motion_interface
             {
                 if (state_ == whi_interfaces::WhiBattery::STA_CHARGING)
                 {
-                    setMoveBaseGoal(nullptr, false);
+                    setMoveBaseGoal(nullptr, WAITBLOCK);
 
                     state_ = whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK;
 
@@ -247,9 +254,8 @@ namespace whi_motion_interface
                     }
                     else
                     {
-                        setMoveBaseGoal(&buffer_goal_, false);
+                        setPoseRegGoal();
 
-                        pubStateMsg("moving to buffer position");
                     }
 
                     state_ = whi_interfaces::WhiBattery::STA_NORMAL;
@@ -260,7 +266,7 @@ namespace whi_motion_interface
         }
     }
 
-    bool BatteryMonitor::setMoveBaseGoal(const geometry_msgs::Pose* Goal, bool Block)
+    bool BatteryMonitor::setMoveBaseGoal(const geometry_msgs::Pose* Goal, Intertype Blocktype)
     {
         if (!movebase_client_)
         {
@@ -281,13 +287,33 @@ namespace whi_motion_interface
         if (Goal)
         {
             goalMsg.target_pose.pose = *Goal;
-            goalMsg.inter_type = Block ? move_base_msgs::MoveBaseGoal::INTERACTION_BLOCK :
-                move_base_msgs::MoveBaseGoal::INTERACTION_UNBLOCK;
+            if (Blocktype == BLOCK)
+            {
+                goalMsg.inter_type = move_base_msgs::MoveBaseGoal::INTERACTION_BLOCK;
+            }
+            else if (Blocktype == UNBLOCK)
+            {
+                goalMsg.inter_type = move_base_msgs::MoveBaseGoal::INTERACTION_UNBLOCK;
+            }
+            else if (Blocktype == WAITBLOCK)
+            {
+                goalMsg.inter_type = move_base_msgs::MoveBaseGoal::INTERACTION_WAITBLOCK;
+            }
         }
 	    else
         {
-            goalMsg.inter_type = Block ? move_base_msgs::MoveBaseGoal::INTERACTION_BLOCK_ONLY :
-                move_base_msgs::MoveBaseGoal::INTERACTION_UNBLOCK_ONLY;
+            if (Blocktype == BLOCK)
+            {
+                goalMsg.inter_type = move_base_msgs::MoveBaseGoal::INTERACTION_BLOCK;
+            }
+            else if (Blocktype == UNBLOCK)
+            {
+                goalMsg.inter_type = move_base_msgs::MoveBaseGoal::INTERACTION_UNBLOCK;
+            }
+            else if (Blocktype == WAITBLOCK)
+            {
+                goalMsg.inter_type = move_base_msgs::MoveBaseGoal::INTERACTION_WAITBLOCK;
+            }
         }
 
 	    movebase_client_->sendGoal(goalMsg,
@@ -325,18 +351,6 @@ namespace whi_motion_interface
         {
             if (State.state_ == actionlib::SimpleClientGoalState::SUCCEEDED)
             {
-                if (!setPoseRegGoal())
-                {
-                    // IMPORTANT: DO NOT SEND GOAL DIRECTLY IN ITS CALLBACK DONE,
-                    // otherwise it would cause state re-entry bug
-                    // using the eventqueue to send goal in separate thread
-                    queue_move_base_->produce(
-                        std::bind(&BatteryMonitor::setMoveBaseGoal, this, &buffer_goal_, true), "move_base");
-
-                    state_ = whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING;
-
-                    pubStateMsg("failed to execute pose registration");
-                }
             }
             else if (State.state_ == actionlib::SimpleClientGoalState::ABORTED)
             {
@@ -348,7 +362,7 @@ namespace whi_motion_interface
                 // otherwise it would cause state re-entry bug
                 // using the eventqueue to send goal in separate thread
                 queue_move_base_->produce(
-                    std::bind(&BatteryMonitor::setMoveBaseGoal, this, &buffer_goal_, false), "move_base");
+                    std::bind(&BatteryMonitor::setMoveBaseGoal, this, &buffer_goal_, UNBLOCK), "move_base");
 
                 setFailedRetry();
                 state_ = whi_interfaces::WhiBattery::STA_NORMAL;
@@ -359,7 +373,7 @@ namespace whi_motion_interface
             // IMPORTANT: DO NOT SEND GOAL DIRECTLY IN ITS CALLBACK DONE,
             // otherwise it would cause state re-entry bug
             // using the eventqueue to send goal in separate thread
-            queue_move_base_->produce(std::bind(&BatteryMonitor::setMoveBaseGoal, this, nullptr, false), "move_base");
+            queue_move_base_->produce(std::bind(&BatteryMonitor::setMoveBaseGoal, this, nullptr, UNBLOCK), "move_base");
 
             setFailedRetry();
             state_ = whi_interfaces::WhiBattery::STA_NORMAL;
@@ -376,39 +390,6 @@ namespace whi_motion_interface
         static geometry_msgs::Pose prePose = Feedback->base_position.pose;
         static ros::Time preTime_ = ros::Time::now();
         ros::Time nowTime = ros::Time::now();
-
-        if (state_ == whi_interfaces::WhiBattery::STA_CHARGING)
-        {
-            if (exceedMaxTryTime(Feedback->base_position.pose, coarse_goal_, prePose, (nowTime - preTime_).toSec()))
-            {
-                // abort first
-                queue_move_base_->produce(
-                    std::bind(&BatteryMonitor::cancelMovebaseGoal, this), "move_base");
-
-                if (!setPoseRegGoal())
-                {
-                    queue_move_base_->produce(
-                        std::bind(&BatteryMonitor::setMoveBaseGoal, this, &buffer_goal_, true), "move_base");
-
-                    state_ = whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING;
-                }
-            }
-        }
-        else if (state_ == whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING)
-        {
-            if (exceedMaxTryTime(Feedback->base_position.pose, buffer_goal_, prePose, (nowTime - preTime_).toSec()))
-            {
-                // abort first
-                queue_move_base_->produce(
-                    std::bind(&BatteryMonitor::cancelMovebaseGoal, this), "move_base");
-
-                queue_move_base_->produce(
-                    std::bind(&BatteryMonitor::setMoveBaseGoal, this, nullptr, false), "move_base");
-
-                setFailedRetry();
-                state_ = whi_interfaces::WhiBattery::STA_NORMAL;
-            }
-        }
 
         prePose = Feedback->base_position.pose;
         preTime_ = nowTime;
@@ -430,7 +411,7 @@ namespace whi_motion_interface
 	    }
 
         whi_interfaces::PoseRegistrationGoal goalMsg;
-        // goalMsg.target_pose = pose of charger pattern; // TODO
+        goalMsg.target_pose.header.frame_id = "charging_logic"; // for charge to walk
 
 	    pose_reg_client_->sendGoal(goalMsg,
             std::bind(&BatteryMonitor::callbackPoseRegGoalDone, this, std::placeholders::_1, std::placeholders::_2),
@@ -451,6 +432,12 @@ namespace whi_motion_interface
             {
                 // send msg for starting charger
             }
+            else
+            {
+                queue_move_base_->produce(
+                    std::bind(&BatteryMonitor::setMoveBaseGoal, this, &buffer_goal_, UNBLOCK), "move_base");
+                pubStateMsg("moving to buffer position");
+            }
         }
         else if (State.state_ == actionlib::SimpleClientGoalState::ABORTED)
         {
@@ -464,9 +451,8 @@ namespace whi_motion_interface
             }
             else
             {
-                setMoveBaseGoal(&buffer_goal_, false);
-
-                state_ = whi_interfaces::WhiBattery::STA_FAILURE_RECOVERING;
+                queue_move_base_->produce(
+                    std::bind(&BatteryMonitor::setMoveBaseGoal, this, &buffer_goal_, UNBLOCK), "move_base");
             }
         }
     }
@@ -484,6 +470,7 @@ namespace whi_motion_interface
 
     void BatteryMonitor::subCallbackCurrentGoal(const geometry_msgs::PoseStamped::ConstPtr& Goal)
     {
+        ROS_INFO("in subCallbackCurrentGoal");
         if (Goal->pose != coarse_goal_ && state_ == whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK)
         {
             if (charger_handshake_)
@@ -555,6 +542,31 @@ namespace whi_motion_interface
         std_msgs::String msgState;
         msgState.data.assign(Msg);
         pub_state_->publish(msgState);
+    }
+
+    void BatteryMonitor::checkmovebase(const ros::TimerEvent& Event)
+    {
+       
+        if (state_ == whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK)
+        {
+            //ROS_INFO("in checkmovebase");
+            std_srvs::SetBool srv;
+            srv.request.data = true;
+            if (check_newgoal_client_.call(srv))
+            {
+                if (srv.response.success)
+                {
+                    ROS_INFO("srv.response.success, get new goal");
+                    state_ = whi_interfaces::WhiBattery::STA_NORMAL;
+                    setPoseRegGoal();
+                }
+
+            }
+            else
+            {
+                ROS_ERROR("Failed to call service check_newgoal");
+            }        
+        }
     }
 
 #if DEBUG_INTERACTION

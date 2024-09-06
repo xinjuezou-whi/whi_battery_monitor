@@ -23,11 +23,11 @@ Changelog:
 #include <whi_interfaces/PoseRegistrationAction.h>
 #include <whi_interfaces/WhiEng.h>
 #include <actionlib/client/simple_action_client.h>
-
+#include "std_srvs/SetBool.h"
 #include <thread>
 #include <atomic>
 
-#define DEBUG_INTERACTION 0
+#define DEBUG_INTERACTION 1
 
 namespace whi_motion_interface
 {
@@ -36,6 +36,7 @@ namespace whi_motion_interface
     public:
         enum Hardware { ON_BOARD = 0, I2C, CAN_BUS, USBCAN, MODBUS, HARDWARE_SUM };
         static constexpr char* hardware[HARDWARE_SUM] = { "onboard", "i2c", "canbus", "usbcan", "modbus" };
+        enum Intertype { BLOCK = 0, UNBLOCK , WAITBLOCK };
 
     public:
         BatteryMonitor(std::shared_ptr<ros::NodeHandle>& NodeHandle);
@@ -45,7 +46,7 @@ namespace whi_motion_interface
         void init();
         void update(const ros::TimerEvent& Event);
         void handleAutoCharge(int16_t Soc);
-        bool setMoveBaseGoal(const geometry_msgs::Pose* Goal, bool Block);
+        bool setMoveBaseGoal(const geometry_msgs::Pose* Goal, Intertype Blocktype);
         void cancelMovebaseGoal();
         void callbackMoveBaseGoalDone(const actionlib::SimpleClientGoalState& State,
             const move_base_msgs::MoveBaseResultConstPtr& Result);
@@ -62,6 +63,7 @@ namespace whi_motion_interface
         bool exceedMaxTryTime(const geometry_msgs::Pose& SrcPose, const geometry_msgs::Pose& DstPose,
             const geometry_msgs::Pose& PrePose, double TimeSpan);
         void pubStateMsg(const std::string& Msg);
+        void checkmovebase(const ros::TimerEvent& Event);
 
     protected:
         std::shared_ptr<ros::NodeHandle> node_handle_{ nullptr };
@@ -93,6 +95,8 @@ namespace whi_motion_interface
         EventQueue::UniquePtr queue_move_base_{ nullptr };
         std::thread th_queue_;
         std::atomic_bool terminated_{ false };
+        std::unique_ptr<ros::Timer> check_move_base_{ nullptr };
+        ros::ServiceClient check_newgoal_client_;
 #if DEBUG_INTERACTION
         int16_t debug_soc_{ 100 };
         std::unique_ptr<ros::Subscriber> sub_eng_{ nullptr };

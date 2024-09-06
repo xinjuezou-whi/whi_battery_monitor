@@ -1,22 +1,23 @@
 whi_battery_monitor:
   loop_hz: 5 # hz
   frame_id: $(arg robot_name)/battery
+  preempted_service: /$(arg robot_name)/whi_move_base/check_newgoal
   data_topic: battery_data
-  charge_thresh: 20
+  charge_thresh: 15
   ready_thresh: 80
   full_thresh: 100
-  auto_charge:
+  auto_charge:  
     enabled: true
     charger_handshake: false
-    coarse_pose: [10.9141, -0.146751, 141.299] # [x, y, yaw]
-    buffer_pose: [13.5, 3.5, 45.0] # [x, y, yaw]
+    coarse_pose: [17.8478, 3.44128, -91.11] # [x, y, yaw]
+    buffer_pose: [17.9416, 4.45836, 12.5291] # [x, y, yaw]
     positioned_xy_tolerance: 0.05
     failed_retry_delay: 10.0 # second
     move_base_max_try_time: 10.0 # second
   hardware: canbus
   canbus:
-    protocol_config: /home/whi/catkin_workspace/src/whi_battery_monitor/config/can_protocol.yaml
-    bus_addr: can0
+    protocol_config: /home/nvidia/catkin_workspace/src/whi_battery_monitor/config/can_protocol.yaml
+    bus_addr: can1
     device_addr: 0x101
   modbus:
     protocol_config: /home/whi/catkin_workspace/src/whi_battery_monitor/config/modbus_protocol.yaml
