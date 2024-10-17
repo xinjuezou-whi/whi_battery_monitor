@@ -63,7 +63,7 @@ namespace whi_motion_interface
         bool exceedMaxTryTime(const geometry_msgs::Pose& SrcPose, const geometry_msgs::Pose& DstPose,
             const geometry_msgs::Pose& PrePose, double TimeSpan);
         void pubStateMsg(const std::string& Msg);
-        void checkmovebase(const ros::TimerEvent& Event);
+        void isNewGoalArrived(const ros::TimerEvent& Event);
 
     protected:
         std::shared_ptr<ros::NodeHandle> node_handle_{ nullptr };
@@ -95,8 +95,8 @@ namespace whi_motion_interface
         EventQueue::UniquePtr queue_move_base_{ nullptr };
         std::thread th_queue_;
         std::atomic_bool terminated_{ false };
-        std::unique_ptr<ros::Timer> check_move_base_{ nullptr };
-        ros::ServiceClient check_newgoal_client_;
+        std::unique_ptr<ros::Timer> non_realtime_new_arrived_{ nullptr };
+        ros::ServiceClient new_arrived_client_;
 #if DEBUG_INTERACTION
         int16_t debug_soc_{ 100 };
         std::unique_ptr<ros::Subscriber> sub_eng_{ nullptr };

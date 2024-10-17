@@ -1,8 +1,7 @@
 whi_battery_monitor:
   loop_hz: 5 # hz
   frame_id: $(arg robot_name)/battery
-  preempted_service: /$(arg robot_name)/whi_move_base/check_newgoal
-  data_topic: battery_data
+  new_arrived_service: /$(arg robot_name)/whi_move_base/new_arrived
   charge_thresh: 15
   ready_thresh: 80
   full_thresh: 100

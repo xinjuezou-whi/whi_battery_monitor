@@ -43,9 +43,7 @@ namespace whi_motion_interface
     {
         // drivers
         std::string frameId;
-        std::string dataTopic;
         node_handle_->param("frame_id", frameId, std::string("base_link"));
-        node_handle_->param("data_topic", dataTopic, std::string("battery_data"));
         node_handle_->param("charge_thresh", charge_thresh_, 20);
         node_handle_->param("ready_thresh", ready_thresh_, 80);
         node_handle_->param("full_thresh", full_thresh_, 100);
@@ -86,7 +84,7 @@ namespace whi_motion_interface
         {
             ROS_FATAL_STREAM_NAMED("failed to init driver of %s", hardwareStr.c_str());
         }
-        battery_inst_->setPublishParams(frameId, dataTopic);
+        battery_inst_->setPublishParams(frameId, "battery_data");
 
         // auto charge mechanism
         node_handle_->param("auto_charge/enabled", auto_charge_active_, true);
@@ -148,6 +146,14 @@ namespace whi_motion_interface
                 node_handle_->advertise<std_msgs::String>("charging_state", 10));
         }
 
+        // new goal arrived service
+        std::string service;
+        node_handle_->param("new_arrived_service", service, std::string("new_arrived"));
+        new_arrived_client_ = node_handle_->serviceClient<std_srvs::SetBool>(service);
+        ros::Duration updateFreq2 = ros::Duration(1.0 / 10.0);
+        non_realtime_new_arrived_ = std::make_unique<ros::Timer>(
+            node_handle_->createTimer(updateFreq2, std::bind(&BatteryMonitor::isNewGoalArrived, this, std::placeholders::_1))); 
+
 #if DEBUG_INTERACTION
         sub_eng_ = std::make_unique<ros::Subscriber>(
             node_handle_->subscribe<whi_interfaces::WhiEng>("debug_auto_charge", 1,
@@ -158,13 +164,7 @@ namespace whi_motion_interface
         node_handle_->param("loop_hz", loop_hz_, 10.0);
         ros::Duration updateFreq = ros::Duration(1.0 / loop_hz_);
         non_realtime_loop_ = std::make_unique<ros::Timer>(
-            node_handle_->createTimer(updateFreq, std::bind(&BatteryMonitor::update, this, std::placeholders::_1)));
-        std::string service;
-        node_handle_->param("preempted_service", service, std::string("check_newgoal"));
-        ros::Duration updateFreq2 = ros::Duration(1.0 / 10.0);
-        check_move_base_ = std::make_unique<ros::Timer>(
-            node_handle_->createTimer(updateFreq2, std::bind(&BatteryMonitor::checkmovebase, this, std::placeholders::_1)));   
-        check_newgoal_client_ = node_handle_->serviceClient<std_srvs::SetBool>(service.c_str()); 
+            node_handle_->createTimer(updateFreq, std::bind(&BatteryMonitor::update, this, std::placeholders::_1)));  
     }
 
     void BatteryMonitor::update(const ros::TimerEvent& Event)
@@ -544,27 +544,24 @@ namespace whi_motion_interface
         pub_state_->publish(msgState);
     }
 
-    void BatteryMonitor::checkmovebase(const ros::TimerEvent& Event)
+    void BatteryMonitor::isNewGoalArrived(const ros::TimerEvent& Event)
     {
-       
         if (state_ == whi_interfaces::WhiBattery::STA_GOOD_FOR_TASK)
         {
-            //ROS_INFO("in checkmovebase");
             std_srvs::SetBool srv;
             srv.request.data = true;
-            if (check_newgoal_client_.call(srv))
+            if (new_arrived_client_.call(srv))
             {
                 if (srv.response.success)
                 {
-                    ROS_INFO("srv.response.success, get new goal");
+                    ROS_INFO("srv.response.success, new goal arrived");
                     state_ = whi_interfaces::WhiBattery::STA_NORMAL;
                     setPoseRegGoal();
                 }
-
             }
             else
             {
-                ROS_ERROR("Failed to call service check_newgoal");
+                ROS_ERROR("Failed to call service new_arrived");
             }        
         }
     }
