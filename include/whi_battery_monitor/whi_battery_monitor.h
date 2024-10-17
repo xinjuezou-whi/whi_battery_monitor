@@ -17,11 +17,12 @@ Changelog:
 #pragma once
 #include "battery_base.h"
 #include <whi_motion_interface/event_queue.h>
+#include <whi_interfaces/PoseRegistrationAction.h>
+#include <whi_interfaces/WhiEng.h>
+#include <whi_interfaces/WhiMotionState.h>
 
 #include <geometry_msgs/PoseStamped.h>
 #include <move_base_msgs/MoveBaseAction.h>
-#include <whi_interfaces/PoseRegistrationAction.h>
-#include <whi_interfaces/WhiEng.h>
 #include <actionlib/client/simple_action_client.h>
 #include "std_srvs/SetBool.h"
 #include <thread>
@@ -64,6 +65,7 @@ namespace whi_motion_interface
             const geometry_msgs::Pose& PrePose, double TimeSpan);
         void pubStateMsg(const std::string& Msg);
         void isNewGoalArrived(const ros::TimerEvent& Event);
+        void subCallbackMotionState(const whi_interfaces::WhiMotionState::ConstPtr& MotionState);
 
     protected:
         std::shared_ptr<ros::NodeHandle> node_handle_{ nullptr };
@@ -97,6 +99,8 @@ namespace whi_motion_interface
         std::atomic_bool terminated_{ false };
         std::unique_ptr<ros::Timer> non_realtime_new_arrived_{ nullptr };
         ros::ServiceClient new_arrived_client_;
+        int motion_state_{ whi_interfaces::WhiMotionState::STA_STANDBY };
+        std::unique_ptr<ros::Subscriber> sub_motion_state_{ nullptr };
 #if DEBUG_INTERACTION
         int16_t debug_soc_{ 100 };
         std::unique_ptr<ros::Subscriber> sub_eng_{ nullptr };

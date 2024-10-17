@@ -13,6 +13,7 @@ whi_battery_monitor:
     positioned_xy_tolerance: 0.05
     failed_retry_delay: 10.0 # second
     move_base_max_try_time: 10.0 # second
+    motion_state_topic: /$(arg robot_name)/NaviBOT/motion_state
   hardware: canbus
   canbus:
     protocol_config: /home/nvidia/catkin_workspace/src/whi_battery_monitor/config/can_protocol.yaml

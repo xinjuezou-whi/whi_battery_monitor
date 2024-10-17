@@ -144,6 +144,12 @@ namespace whi_motion_interface
 			    "current_goal", 10, std::bind(&BatteryMonitor::subCallbackCurrentGoal, this, std::placeholders::_1)));
             pub_state_ = std::make_unique<ros::Publisher>(
                 node_handle_->advertise<std_msgs::String>("charging_state", 10));
+            // motion state subscriber
+            std::string topicMotionState;
+            node_handle_->param("auto_charge/motion_state_topic", topicMotionState, std::string("motion_state"));
+            sub_motion_state_ = std::make_unique<ros::Subscriber>(
+                node_handle_->subscribe<whi_interfaces::WhiMotionState>(topicMotionState, 10,
+                std::bind(&BatteryMonitor::subCallbackMotionState, this, std::placeholders::_1)));
         }
 
         // new goal arrived service
@@ -215,7 +221,9 @@ namespace whi_motion_interface
         {
             if (Soc > 0 && Soc <= charge_thresh_)
             {
-                if (state_ == whi_interfaces::WhiBattery::STA_NORMAL)
+                if (state_ == whi_interfaces::WhiBattery::STA_NORMAL &&
+                    motion_state_ != whi_interfaces::WhiMotionState::STA_OPERATING &&
+                    motion_state_ != whi_interfaces::WhiMotionState::STA_FAULT)
                 {
                     if (charger_handshake_)
                     {
@@ -564,6 +572,11 @@ namespace whi_motion_interface
                 ROS_ERROR("Failed to call service new_arrived");
             }        
         }
+    }
+
+    void BatteryMonitor::subCallbackMotionState(const whi_interfaces::WhiMotionState::ConstPtr& MotionState)
+    {
+        motion_state_ = MotionState->state;
     }
 
 #if DEBUG_INTERACTION
