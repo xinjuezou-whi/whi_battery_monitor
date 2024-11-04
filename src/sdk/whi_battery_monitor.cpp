@@ -419,7 +419,7 @@ namespace whi_motion_interface
 	    }
 
         whi_interfaces::PoseRegistrationGoal goalMsg;
-        goalMsg.target_pose.header.frame_id = "charging_logic"; // for charge to walk
+        goalMsg.target_pose.header.frame_id = "charging_safe_pose"; // flag of back to the safe pose to avoid collision
 
 	    pose_reg_client_->sendGoal(goalMsg,
             std::bind(&BatteryMonitor::callbackPoseRegGoalDone, this, std::placeholders::_1, std::placeholders::_2),
