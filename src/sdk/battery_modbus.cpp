@@ -28,6 +28,30 @@ static uint8_t checksum(const uint8_t* Data, size_t Length)
 	return checksum;
 }
 
+static uint16_t crc16(const uint8_t* Data, size_t Length)
+{
+	uint16_t crc = 0xffff;
+	uint16_t polynomial = 0xa001;
+
+	for (size_t i = 0; i < Length; ++i)
+	{
+		crc ^= Data[i];
+		for (int j = 0; j < 8; ++j)
+		{
+			if ((crc & 0x0001))
+			{
+				crc = (crc >> 1) ^ polynomial;
+			}
+			else
+			{
+				crc >>= 1;
+			}
+		}
+	}
+
+	return crc;
+}
+
 BatteryModbus::BatteryModbus(std::shared_ptr<ros::NodeHandle>& NodeHandle, 
 	const std::string& BusAddr, uint32_t DeviceAddr, int Baudrate, std::string Module/* = "unknown"*/)
 	: BetteryBase(NodeHandle), module_(Module)
@@ -74,11 +98,10 @@ void BatteryModbus::request()
 						{
 							data[variable.second] = device_addr_;
 						}
-						else if (variable.first == "checksum")
-						{
-							data[variable.second] = checksum(data.data(), variable.second);
-						}
 					}
+					uint16_t crc = crc16(data.data(), data.size());
+					data.push_back(crc);
+					data.push_back(uint8_t(crc >> 8));					
 #ifdef DEBUG
 					std::cout << "write ";
 					for (const auto& it : data)
@@ -124,26 +147,25 @@ void BatteryModbus::request()
 							}
 						}
 
-						if (readNum > maxIndex)
+						uint16_t value = 0;
+						size_t count = param.second.bytes_.size();
+						/*
+						for (size_t i = 0; i < count - 1; ++i)
 						{
-							uint16_t value = 0;
-							size_t count = param.second.bytes_.size();
-							for (size_t i = 0; i < count - 1; ++i)
-							{
-								value |= uint8_t(rbuff[param.second.bytes_[i].index_]) <<
-									param.second.bytes_[i].shift_.bits_;
-							}
-							value |= int8_t(rbuff[param.second.bytes_[count - 1].index_]) <<
-								param.second.bytes_[count - 1].shift_.bits_;
-							value = uint16_t(value / param.second.divider_ * param.second.multiplier_
-								+ param.second.additioner_);
-							params_.params_map_[param.first] = value;
+							value |= uint8_t(rbuff[param.second.bytes_[i].index_]) <<
+								param.second.bytes_[i].shift_.bits_;
+						}
+						value |= int8_t(rbuff[param.second.bytes_[count - 1].index_]) <<
+							param.second.bytes_[count - 1].shift_.bits_;
+						value = uint16_t(rbuff[param.second.bytes_[i].index_]);
+						*/
+						//params_.params_map_[param.first] = value;
+						params_.params_map_[param.first] = rbuff[maxIndex];
 
-							if (pub_data_ && tf_broadcaster_)
-							{
-								// publish the data
-								publish(&params_);
-							}
+						if (pub_data_ && tf_broadcaster_)
+						{
+							// publish the data
+							publish(&params_);
 						}
 					}
 				}
@@ -160,15 +182,11 @@ void BatteryModbus::publish(void* Data)
 	batData.header.seq = seq_++;
 
 	auto params = (OperatingParams*)Data;
-	if (auto search = params->params_map_.find("read_soh"); search != params->params_map_.end())
-	{
-		batData.soh = uint16_t(search->second);
-		batData.soh = batData.soh > 100 ? 100 : batData.soh;
-	}
+
 	if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
 	{
 		batData.soc = uint16_t(search->second);
-		batData.soc = batData.soc > 110 ? 110 : batData.soc;
+		batData.soc = batData.soc > 100 ? 100 : batData.soc;
 		batData.state = batData.soc < charge_thresh_ ?
 			whi_interfaces::WhiBattery::STA_NEED_CHARGING : batData.state;
 	}
