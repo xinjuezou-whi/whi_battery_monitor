@@ -13,13 +13,14 @@ All text above must be included in any redistribution.
 
 Changelog:
 2022-08-01: Initial version
-2022-xx-xx: xxx
+2025-07-25: Migrate from ROS 1 by Yuhang Su
+2025-xx-xx: xxx
 ******************************************************************/
 #include <iostream>
 #include <functional>
 #include <signal.h>
 
-#include <ros/ros.h>
+#include <rclcpp/rclcpp.hpp>
 
 #include "whi_battery_monitor/whi_battery_monitor.h"
 
@@ -35,13 +36,13 @@ void signalHandler(int Signal)
 int main(int argc, char** argv)
 {
 	/// node version and copyright announcement
-	std::cout << "\nWHI battery monitor VERSION 00.21.3" << std::endl;
-	std::cout << "Copyright © 2022-2024 Wheel Hub Intelligent Co.,Ltd. All rights reserved\n" << std::endl;
+	std::cout << "\nWHI battery monitor VERSION 02.21.3" << std::endl;
+	std::cout << "Copyright © 2022-2026 Wheel Hub Intelligent Co.,Ltd. All rights reserved\n" << std::endl;
 
 	/// ros infrastructure
 	std::string nodeName("whi_battery_monitor");
-	ros::init(argc, argv, nodeName);
-	auto nodeHandle = std::make_shared<ros::NodeHandle>(nodeName);
+	rclcpp::init(argc, argv);
+	auto nodeHandle = std::make_shared<rclcpp::Node>(nodeName);
 
 	/// node logic
 	auto monitor = std::make_unique<whi_motion_interface::BatteryMonitor>(nodeHandle);
@@ -54,19 +55,20 @@ int main(int argc, char** argv)
 		monitor = nullptr;
 
 		// all the default sigint handler does is call shutdown()
-		ros::shutdown();
+		rclcpp::shutdown();
 	};
 
 	/// ros spinner
 	// NOTE: We run the ROS loop in a separate thread as external calls such as
 	// service callbacks to load controllers can block the (main) control loop
 #if ASYNC
-	ros::AsyncSpinner spinner(0);
-	spinner.start();
-	ros::waitForShutdown();
+	rclcpp::executors::MultiThreadedExecutor executor;
+	executor.add_node(nodeHandle);
+	executor.spin();
 #else
-	ros::MultiThreadedSpinner spinner(0);
-	spinner.spin();
+	rclcpp::executors::SingleThreadedExecutor executor;
+	executor.add_node(nodeHandle);
+	executor.spin();
 #endif
 
 	std::cout << nodeName << " exited" << std::endl;

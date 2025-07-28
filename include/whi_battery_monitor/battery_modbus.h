@@ -16,11 +16,12 @@ All text above must be included in any redistribution.
 
 Changelog:
 2023-10-25: Initial version
-2023-xx-xx: xxx
+2025-07-25: Migrate from ROS 1 by Yuhang Su
+2025-xx-xx: xxx
 ******************************************************************/
 #pragma once
 #include "battery_base.h"
-#include <whi_motion_interface/protocol_def.h>
+#include <whi_motion_hw_interface/protocol_def.h>
 
 #include <serial/serial.h>
 
@@ -30,7 +31,7 @@ class BatteryModbus : public BetteryBase
 {
 public:
 	BatteryModbus() = delete;
-	BatteryModbus(std::shared_ptr<ros::NodeHandle>& NodeHandle,
+	BatteryModbus(std::shared_ptr<rclcpp::Node>& NodeHandle,
 		const std::string& BusAddr, uint32_t DeviceAddr, int Baudrate, std::string Module = "unknown");
 	~BatteryModbus() override;
 

@@ -17,6 +17,8 @@ All text above must be included in any redistribution.
 ******************************************************************/
 #include "whi_battery_monitor/battery_modbus.h"
 
+#include <unistd.h>
+
 static uint8_t checksum(const uint8_t* Data, size_t Length)
 {
 	uint8_t checksum = 0;
@@ -52,7 +54,7 @@ static uint16_t crc16(const uint8_t* Data, size_t Length)
 	return crc;
 }
 
-BatteryModbus::BatteryModbus(std::shared_ptr<ros::NodeHandle>& NodeHandle, 
+BatteryModbus::BatteryModbus(std::shared_ptr<rclcpp::Node>& NodeHandle, 
 	const std::string& BusAddr, uint32_t DeviceAddr, int Baudrate, std::string Module/* = "unknown"*/)
 	: BetteryBase(NodeHandle), module_(Module)
 	, device_addr_(DeviceAddr), baudrate_(Baudrate)
@@ -60,11 +62,11 @@ BatteryModbus::BatteryModbus(std::shared_ptr<ros::NodeHandle>& NodeHandle,
 	// serial
 	try
 	{
-		serial_inst_ = std::make_unique<serial::Serial>(BusAddr, baudrate_, serial::Timeout::simpleTimeout(500));
+		serial_inst_ = std::make_unique<serial::Serial>(BusAddr, baudrate_, serial::Timeout::simpleTimeout(3000));
 	}
 	catch (serial::IOException& e)
 	{
-		ROS_FATAL_STREAM("failed to open serial " << BusAddr);
+		RCLCPP_FATAL(node_handle_->get_logger(), "\033[1;31mfailed to open serial %d\033[0m", BusAddr);
 	}
 }
 
@@ -78,108 +80,113 @@ BatteryModbus::~BatteryModbus()
 
 void BatteryModbus::request()
 {
-	if (serial_inst_)
+	try
 	{
-		if (protocol_ && protocol_->static_commands_map_)
+		if (serial_inst_)
 		{
-			for (const auto& param : *(protocol_->static_commands_map_))
+			if (protocol_ && protocol_->static_commands_map_)
 			{
-				if (param.second.variables_map_.empty())
+				for (const auto& param : *(protocol_->static_commands_map_))
 				{
-					serial_inst_->write(param.second.data_.data(), param.second.data_.size());
-					usleep(param.second.delay_);
-				}
-				else
-				{
-					std::vector<uint8_t> data = param.second.data_;
-					for (const auto& variable : param.second.variables_map_)
+					if (param.second.variables_map_.empty())
 					{
-						if (variable.first == "device_addr")
+						serial_inst_->write(param.second.data_.data(), param.second.data_.size());
+						usleep(param.second.delay_);
+					}
+					else
+					{
+						std::vector<uint8_t> data = param.second.data_;
+						for (const auto& variable : param.second.variables_map_)
 						{
-							data[variable.second] = device_addr_;
-						}
-					}
-					uint16_t crc = crc16(data.data(), data.size());
-					data.push_back(crc);
-					data.push_back(uint8_t(crc >> 8));					
-#ifdef DEBUG
-					std::cout << "write ";
-					for (const auto& it : data)
-					{
-						std::cout << int(it) << ",";
-					}
-					std::cout << std::endl;
-#endif
-					serial_inst_->write(data.data(), data.size());
-					usleep(param.second.delay_);
-				}
-			}
-
-			int tryCount = 0;
-			const int MAX_TRY_COUNT = 3;
-			size_t count = 0;
-			while ((count = serial_inst_->available()) <= 0 && tryCount++ < MAX_TRY_COUNT)
-			{
-				std::this_thread::sleep_for(std::chrono::milliseconds(50));
-			}
-			if (tryCount < MAX_TRY_COUNT)
-			{
-				unsigned char rbuff[count];
-				size_t readNum = serial_inst_->read(rbuff, count);
-				for (const auto& param : *(protocol_->feedbacks_map_))
-				{
-#ifdef DEBUG
-					std::cout << "read " << readNum << std::endl;
-					for (int i = 0; i < readNum; ++i)
-					{
-						std::cout << int(rbuff[i]) << ",";
-					}
-					std::cout << std::endl;
-#endif
-					if (rbuff[0] == param.second.base_addr_)
-					{
-						uint8_t maxIndex = 0;
-						for (const auto& byte : param.second.bytes_)
-						{
-							if (byte.index_ > maxIndex)
+							if (variable.first == "device_addr")
 							{
-								maxIndex = byte.index_;
+								data[variable.second] = device_addr_;
 							}
 						}
-
-						uint16_t value = 0;
-						size_t count = param.second.bytes_.size();
-						/*
-						for (size_t i = 0; i < count - 1; ++i)
+						uint16_t crc = crc16(data.data(), data.size());
+						data.push_back(crc);
+						data.push_back(uint8_t(crc >> 8));
+#ifdef DEBUG
+						std::cout << "write ";
+						for (const auto& it : data)
 						{
-							value |= uint8_t(rbuff[param.second.bytes_[i].index_]) <<
-								param.second.bytes_[i].shift_.bits_;
+							std::cout << int(it) << ",";
 						}
-						value |= int8_t(rbuff[param.second.bytes_[count - 1].index_]) <<
-							param.second.bytes_[count - 1].shift_.bits_;
-						value = uint16_t(rbuff[param.second.bytes_[i].index_]);
-						*/
-						//params_.params_map_[param.first] = value;
-						params_.params_map_[param.first] = rbuff[maxIndex];
+						std::cout << std::endl;
+#endif
+						serial_inst_->write(data.data(), data.size());
+						usleep(param.second.delay_);
+					}
+				}
 
-						if (pub_data_ && tf_broadcaster_)
+				int tryCount = 0;
+				const int MAX_TRY_COUNT = 3;
+				size_t count = 0;
+				while ((count = serial_inst_->available()) <= 0 && tryCount++ < MAX_TRY_COUNT)
+				{
+					std::this_thread::sleep_for(std::chrono::milliseconds(200));
+				}
+				if (tryCount < MAX_TRY_COUNT)
+				{
+					unsigned char rbuff[count];
+					size_t readNum = serial_inst_->read(rbuff, count);
+					for (const auto& param : *(protocol_->feedbacks_map_))
+					{
+#ifdef DEBUG
+						std::cout << "read " << readNum << std::endl;
+						for (int i = 0; i < readNum; ++i)
 						{
-							// publish the data
-							publish(&params_);
+							std::cout << int(rbuff[i]) << ",";
+						}
+						std::cout << std::endl;
+#endif
+						if (rbuff[0] == param.second.base_addr_)
+						{
+							uint8_t maxIndex = 0;
+							for (const auto& byte : param.second.bytes_)
+							{
+								if (byte.index_ > maxIndex)
+								{
+									maxIndex = byte.index_;
+								}
+							}
+
+							if (readNum != 9 || count != 9 )		//直接判断固定值, 以免读错
+							{
+								return ;
+							}
+							params_.params_map_[param.first] = rbuff[maxIndex];
+							if (pub_data_ && tf_broadcaster_)
+							{
+								// publish the data
+								publish(&params_);
+							}
 						}
 					}
 				}
 			}
 		}
+
 	}
+	catch (const serial::IOException& e) 
+	{
+		std::cerr << "battery IO Exception: " << e.what() << std::endl;
+		printf("+++++++++++++++++battery IO Exception . %s \n", e.what() );
+	}
+	catch (const serial::SerialException& e) 
+	{
+		std::cerr << "battery Serial Exception: " << e.what() << std::endl;
+		printf("+++++++++++++++++battery Serial Exception. %s \n", e.what() );
+	}
+
+
 }
 
 void BatteryModbus::publish(void* Data)
 {
-	whi_interfaces::WhiBattery batData;
-	batData.header.stamp = ros::Time::now();
+	whi_interfaces::msg::WhiBattery batData;
+	batData.header.stamp = node_handle_->get_clock()->now();
 	batData.header.frame_id = frame_id_;
-	batData.header.seq = seq_++;
 
 	auto params = (OperatingParams*)Data;
 
@@ -188,7 +195,7 @@ void BatteryModbus::publish(void* Data)
 		batData.soc = uint16_t(search->second);
 		batData.soc = batData.soc > 100 ? 100 : batData.soc;
 		batData.state = batData.soc < charge_thresh_ ?
-			whi_interfaces::WhiBattery::STA_NEED_CHARGING : batData.state;
+			whi_interfaces::msg::WhiBattery::STA_NEED_CHARGING : batData.state;
 	}
 	pub_data_->publish(batData);
 }

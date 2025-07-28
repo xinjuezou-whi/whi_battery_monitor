@@ -11,7 +11,7 @@ Apache License Version 2.0, check LICENSE for more information.
 All text above must be included in any redistribution.
 
 ******************************************************************/
-#include "whi_motion_interface/canbus.h"
+#include "whi_motion_hw_interface/canbus.h"
 #include <string.h>
 #include <unistd.h>
 #include <iostream>

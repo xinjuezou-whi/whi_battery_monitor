@@ -13,7 +13,7 @@ All text above must be included in any redistribution.
 ******************************************************************/
 #include "whi_battery_monitor/battery_canbus.h"
 
-BatteryCanbus::BatteryCanbus(std::shared_ptr<ros::NodeHandle>& NodeHandle, 
+BatteryCanbus::BatteryCanbus(std::shared_ptr<rclcpp::Node>& NodeHandle, 
 	const std::string& BusAddr, uint32_t DeviceAddr, std::string Module/* = "unknown"*/)
 	: BetteryBase(NodeHandle), module_(Module)
 	, bus_(std::make_unique<CanBus>(BusAddr)), device_addr_(DeviceAddr)
@@ -47,17 +47,11 @@ void BatteryCanbus::request()
 	if (bus_ && protocol_)
 	{
 		uint32_t baseAddr = 0;
-        std::vector<uint8_t> data;
-		int frameType = protocol_->composeCommand("request", params_, baseAddr, data);
-		if (frameType != Protocol::FRAME_NONE)
+        std::vector<std::vector<uint8_t>> dataList;
+		int count = protocol_->composeCommand(params_, baseAddr, dataList);
+		for (const auto& it : dataList)
 		{
-			uint32_t addr = baseAddr + device_addr_;
-			size_t len = sizeof(data);
-			if (frameType == Protocol::FRAME_REMOTE)
-			{
-				len = 1;
-			}
-			bus_->write(addr, len, data.data());
+			bus_->write(baseAddr + device_addr_, it.size(), it.data());
 		}
 
 		if (protocol_->static_commands_map_)
@@ -74,23 +68,23 @@ void BatteryCanbus::request()
 
 void BatteryCanbus::publish(void* Data)
 {
-	whi_interfaces::WhiBattery batData;
-	batData.header.stamp = ros::Time::now();
+	whi_interfaces::msg::WhiBattery batData;
+	batData.header.stamp = node_handle_->get_clock()->now();
 	batData.header.frame_id = frame_id_;
-	batData.header.seq = seq_++;
+
 
 	auto params = (OperatingParams*)Data;
 	if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
 	{
 		batData.state = search->second > 0 ?
-			whi_interfaces::WhiBattery::STA_CHARGING : whi_interfaces::WhiBattery::STA_NORMAL;
+			whi_interfaces::msg::WhiBattery::STA_CHARGING : whi_interfaces::msg::WhiBattery::STA_NORMAL;
 	}
 	if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
 	{
 		batData.soc = uint16_t(search->second);
 		batData.soc = batData.soc > 110 ? 110 : batData.soc;
 		batData.state = batData.soc < charge_thresh_ ?
-			whi_interfaces::WhiBattery::STA_NEED_CHARGING : batData.state;
+			whi_interfaces::msg::WhiBattery::STA_NEED_CHARGING : batData.state;
 	}
 	pub_data_->publish(batData);
 }

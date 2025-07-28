@@ -1,26 +1,27 @@
 whi_battery_monitor:
-  loop_hz: 5 # hz
-  frame_id: $(arg robot_name)/battery
-  new_arrived_service: /$(arg robot_name)/whi_move_base/new_arrived
-  charge_thresh: 15
-  ready_thresh: 80
-  full_thresh: 100
-  auto_charge:  
-    enabled: true
-    charger_handshake: false
-    coarse_pose: [17.8478, 3.44128, -91.11] # [x, y, yaw]
-    buffer_pose: [17.9416, 4.45836, 12.5291] # [x, y, yaw]
-    positioned_xy_tolerance: 0.05
-    failed_retry_delay: 10.0 # second
-    move_base_max_try_time: 10.0 # second
-    motion_state_topic: /$(arg robot_name)/NaviBOT/motion_state
-  hardware: canbus
-  canbus:
-    protocol_config: /home/nvidia/catkin_workspace/src/whi_battery_monitor/config/can_protocol.yaml
-    bus_addr: can1
-    device_addr: 0x101
-  modbus:
-    protocol_config: /home/whi/catkin_workspace/src/whi_battery_monitor/config/modbus_protocol.yaml
-    bus_addr: /dev/ttyUSB2
-    device_addr: 0x7e
-    baudrate: 9600
+  ros__parameters:
+    loop_hz: 5.0  # hz
+    frame_id: battery
+    new_arrived_service: new_arrived
+    charge_thresh: 20
+    ready_thresh: 80
+    full_thresh: 100
+    auto_charge:
+      enabled: false
+      charger_handshake: false
+      coarse_pose: [0.301, -0.271, 12.546]  # [x, y, yaw]
+      buffer_pose: [-1.60547, -0.58586, -168.81178]  # [x, y, yaw]
+      positioned_xy_tolerance: 0.05
+      failed_retry_delay: 10.0  # second
+      move_base_max_try_time: 10.0  # second
+      motion_state_topic: "motion_state"
+    hardware: modbus
+    canbus:
+      protocol_config: /home/nvidia/ros2_ws/src/whi_battery_monitor/config/can_protocol.yaml
+      bus_addr: can1
+      device_addr: 0x101
+    modbus:
+      protocol_config: /home/nvidia/ros2_ws/src/whi_battery_monitor/config/modbus_protocol.yaml
+      bus_addr: /dev/ttyUART_485_1
+      device_addr: 0x01
+      baudrate: 115200
