@@ -3,6 +3,10 @@ Acquiring battery info like SOC (State Of Charge) and publish message "whi_inter
 
 ## Dependency
 ```
+sudo apt install ros-foxy-control-msgs
+```
+
+```
 git clone https://github.com/xinjuezou-whi/whi_interfaces.git
 git clone https://github.com/xinjuezou-whi/whi_move_base.git
 ```
