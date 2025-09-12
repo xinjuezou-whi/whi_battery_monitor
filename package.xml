@@ -20,9 +20,9 @@
   <depend>serial</depend>
   <depend>yaml-cpp</depend>
   <depend>whi_interfaces</depend>
-  <depend>whi_motion_hw_interface</depend>
   <depend>pluginlib</depend>
   <depend>std_srvs</depend>
+  <depend>whi_motion_hw_interface</depend>
 
   <export>
     <build_type>ament_cmake</build_type>

@@ -36,6 +36,7 @@ find_package(whi_motion_hw_interface REQUIRED)
 ## Your package locations should be listed before other locations
 include_directories(
   include
+  ${whi_motion_hw_interface_INCLUDE_DIRS}
 )
 
 ## Declare a C++ library
@@ -64,7 +65,6 @@ ament_target_dependencies(${PROJECT_NAME}
   std_srvs 
   control_msgs
   whi_interfaces
-  whi_motion_hw_interface
 )
 
 add_executable(${PROJECT_NAME}_node src/${PROJECT_NAME}_node.cpp)
