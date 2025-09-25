@@ -31,6 +31,8 @@ find_package(pluginlib REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(control_msgs REQUIRED)
 find_package(nav2_msgs REQUIRED)
+find_package(tf2_geometry_msgs REQUIRED)
+find_package(angles REQUIRED)
 find_package(whi_motion_hw_interface REQUIRED)
 ## Specify additional locations of header files
 ## Your package locations should be listed before other locations
@@ -64,6 +66,8 @@ ament_target_dependencies(${PROJECT_NAME}
   pluginlib
   std_srvs 
   control_msgs
+  tf2_geometry_msgs
+  angles
   whi_interfaces
 )
 

@@ -52,14 +52,16 @@ namespace whi_motion_interface
         void handleAutoCharge(int16_t Soc);
         bool setMoveBaseGoal(const geometry_msgs::msg::Pose* Goal, Intertype Blocktype);
         void cancelMovebaseGoal();
-        void callbackMoveBaseGoalResponse(std::shared_future<rclcpp_action::ClientGoalHandle<nav2_msgs::action::NavigateToPose>::SharedPtr> GoalHandle);
-        void callbackMoveBaseGoalResult(const rclcpp_action::ClientGoalHandle<nav2_msgs::action::NavigateToPose>::WrappedResult& Result);
-        void callbackMoveBaseGoalFeedback(rclcpp_action::ClientGoalHandle<nav2_msgs::action::NavigateToPose>::SharedPtr,
+        using NavToGoalHandle = rclcpp_action::ClientGoalHandle<nav2_msgs::action::NavigateToPose>;
+        void callbackMoveBaseGoalResponse(const NavToGoalHandle::SharedPtr& GoalHandle);
+        void callbackMoveBaseGoalResult(const NavToGoalHandle::WrappedResult& Result);
+        void callbackMoveBaseGoalFeedback(NavToGoalHandle::SharedPtr GoalHandle,
             const std::shared_ptr<const nav2_msgs::action::NavigateToPose::Feedback> Feedback);
         bool setPoseRegGoal();
-        void callbackPoseRegGoalResponse(std::shared_future<rclcpp_action::ClientGoalHandle<whi_interfaces::action::PoseRegistration>::SharedPtr> GoalHandle);
-        void callbackPoseRegGoalResult(const rclcpp_action::ClientGoalHandle<whi_interfaces::action::PoseRegistration>::WrappedResult& Result);
-        void callbackPoseRegGoalFeedback(rclcpp_action::ClientGoalHandle<whi_interfaces::action::PoseRegistration>::SharedPtr,
+        using PoseRegGoalHandle = rclcpp_action::ClientGoalHandle<whi_interfaces::action::PoseRegistration>;
+        void callbackPoseRegGoalResponse(const PoseRegGoalHandle::SharedPtr& GoalHandle);
+        void callbackPoseRegGoalResult(const PoseRegGoalHandle::WrappedResult& Result);
+        void callbackPoseRegGoalFeedback(PoseRegGoalHandle::SharedPtr GoalHandle,
             const std::shared_ptr<const whi_interfaces::action::PoseRegistration::Feedback> Feedback);
         void subCallbackCurrentGoal(const geometry_msgs::msg::PoseStamped::SharedPtr Goal);
         void threadEventQueue();

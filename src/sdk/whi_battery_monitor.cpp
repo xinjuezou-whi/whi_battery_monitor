@@ -392,8 +392,7 @@ namespace whi_motion_interface
 	    movebase_client_->async_cancel_all_goals();
     }
 
-    void BatteryMonitor::callbackMoveBaseGoalResponse(
-        std::shared_future<rclcpp_action::ClientGoalHandle<nav2_msgs::action::NavigateToPose>::SharedPtr> GoalHandle)
+    void BatteryMonitor::callbackMoveBaseGoalResponse(const NavToGoalHandle::SharedPtr& GoalHandle)
     {
         auto goal_handle = GoalHandle.get();
         if (!goal_handle)
@@ -406,8 +405,7 @@ namespace whi_motion_interface
         }
     }
 
-    void BatteryMonitor::callbackMoveBaseGoalResult(
-        const rclcpp_action::ClientGoalHandle<nav2_msgs::action::NavigateToPose>::WrappedResult& Result)
+    void BatteryMonitor::callbackMoveBaseGoalResult(const NavToGoalHandle::WrappedResult& Result)
     {
 #ifdef DEBUG
 	    std::cout << "goal state " << std::to_string(static_cast<int>(Result.code)) << std::endl;
@@ -445,8 +443,7 @@ namespace whi_motion_interface
         }
     }
 
-    void BatteryMonitor::callbackMoveBaseGoalFeedback(
-        rclcpp_action::ClientGoalHandle<nav2_msgs::action::NavigateToPose>::SharedPtr,
+    void BatteryMonitor::callbackMoveBaseGoalFeedback(NavToGoalHandle::SharedPtr GoalHandle,
         const std::shared_ptr<const nav2_msgs::action::NavigateToPose::Feedback> Feedback)
     {
         static geometry_msgs::msg::Pose prePose = Feedback->current_pose.pose;
@@ -492,8 +489,7 @@ namespace whi_motion_interface
         return true;
     }
 
-    void BatteryMonitor::callbackPoseRegGoalResponse(
-        std::shared_future<rclcpp_action::ClientGoalHandle<whi_interfaces::action::PoseRegistration>::SharedPtr> GoalHandle)
+    void BatteryMonitor::callbackPoseRegGoalResponse(const PoseRegGoalHandle::SharedPtr& GoalHandle)
     {
         auto goal_handle = GoalHandle.get();
         if (!goal_handle)
@@ -506,8 +502,7 @@ namespace whi_motion_interface
         }
     }
 
-    void BatteryMonitor::callbackPoseRegGoalResult(
-        const rclcpp_action::ClientGoalHandle<whi_interfaces::action::PoseRegistration>::WrappedResult& Result)
+    void BatteryMonitor::callbackPoseRegGoalResult(const PoseRegGoalHandle::WrappedResult& Result)
     {
         if (Result.code == rclcpp_action::ResultCode::SUCCEEDED)
         {
@@ -540,11 +535,9 @@ namespace whi_motion_interface
         }
     }
 	
-    void BatteryMonitor::callbackPoseRegGoalFeedback(
-        rclcpp_action::ClientGoalHandle<whi_interfaces::action::PoseRegistration>::SharedPtr,
+    void BatteryMonitor::callbackPoseRegGoalFeedback(PoseRegGoalHandle::SharedPtr GoalHandle,
         const std::shared_ptr<const whi_interfaces::action::PoseRegistration::Feedback> Feedback)
     {
-
     }
 
     void BatteryMonitor::subCallbackCurrentGoal(const geometry_msgs::msg::PoseStamped::SharedPtr Goal)
