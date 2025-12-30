@@ -46,12 +46,12 @@ void BatteryCanbus::request()
 {
 	if (bus_ && protocol_)
 	{
-		uint32_t baseAddr = 0;
-        std::vector<std::vector<uint8_t>> dataList;
-		int count = protocol_->composeCommand(params_, baseAddr, dataList);
+		std::vector<std::string> family;
+		Protocol::ComposedCommandsList dataList;
+		int count = protocol_->composeCommand(family, params_, dataList);
 		for (const auto& it : dataList)
 		{
-			bus_->write(baseAddr + device_addr_, it.size(), it.data());
+			bus_->write(it.first + device_addr_, it.second.size(), it.second.data());
 		}
 
 		if (protocol_->static_commands_map_)
