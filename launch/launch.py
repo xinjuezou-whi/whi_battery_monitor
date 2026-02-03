@@ -16,11 +16,12 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
-from launch.conditions import IfCondition, UnlessCondition
 from launch_ros.actions import Node
+from launch_ros.descriptions import ParameterFile
+from nav2_common.launch import RewrittenYaml
 
 def generate_launch_description():
-    robot_name = LaunchConfiguration('robot_name')
+    namespace = LaunchConfiguration('namespace')
     
     # Get config file path
     config_file = PathJoinSubstitution([
@@ -29,18 +30,29 @@ def generate_launch_description():
         'config.yaml'
     ])
 
+    configured_params = ParameterFile(
+        RewrittenYaml(
+            source_file=config_file,
+            root_key=namespace,
+            param_rewrites={},
+            convert_types=True,
+        ),
+        allow_substs=True,
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument(
-            'robot_name',
+            'namespace',
             default_value='',
-            description='Robot name for namespace separation if needed'
+            description='Top-level namespace'
         ),
 
         Node(
             package='whi_battery_monitor',
             executable='whi_battery_monitor_node',
             name='whi_battery_monitor',
+            namespace=namespace,
             output='screen',
-            parameters=[config_file]
+            parameters=[configured_params]
         )
     ])
