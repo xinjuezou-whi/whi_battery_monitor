@@ -72,19 +72,18 @@ void BatteryCanbus::publish(void* Data)
 	batData.header.stamp = node_handle_->get_clock()->now();
 	batData.header.frame_id = frame_id_;
 
-
 	auto params = (OperatingParams*)Data;
-	if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
-	{
-		batData.state = search->second > 0 ?
-			whi_interfaces::msg::WhiBattery::STA_CHARGING : whi_interfaces::msg::WhiBattery::STA_NORMAL;
-	}
 	if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
 	{
 		batData.soc = uint16_t(search->second);
 		batData.soc = batData.soc > 110 ? 110 : batData.soc;
 		batData.state = batData.soc < charge_thresh_ ?
 			whi_interfaces::msg::WhiBattery::STA_NEED_CHARGING : batData.state;
+	}
+	if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
+	{
+		batData.state = search->second > 0 ?
+			whi_interfaces::msg::WhiBattery::STA_CHARGING : whi_interfaces::msg::WhiBattery::STA_NORMAL;
 	}
 	pub_data_->publish(batData);
 }

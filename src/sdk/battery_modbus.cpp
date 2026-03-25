@@ -140,25 +140,19 @@ void BatteryModbus::request()
 						}
 						std::cout << std::endl;
 #endif
-						if (rbuff[0] == param.second.base_addr_)
+						uint8_t addr = param.second.is_absolute_base_ ?
+							uint8_t(param.second.base_addr_) : uint8_t(device_addr_ + param.second.base_addr_);
+						if (rbuff[0] == addr)
 						{
-							uint8_t maxIndex = 0;
+							int value = 0;
 							for (const auto& byte : param.second.bytes_)
 							{
-								if (byte.index_ > maxIndex)
-								{
-									maxIndex = byte.index_;
-								}
+								value |= int8_t(rbuff[byte.index_] << byte.shift_.bits_);
 							}
+							params_.params_map_[param.first] = value;
 
-							if (readNum != 9 || count != 9 )		//直接判断固定值, 以免读错
-							{
-								return ;
-							}
-							params_.params_map_[param.first] = rbuff[maxIndex];
 							if (pub_data_ && tf_broadcaster_)
 							{
-								// publish the data
 								publish(&params_);
 							}
 						}
@@ -178,8 +172,6 @@ void BatteryModbus::request()
 		std::cerr << "battery Serial Exception: " << e.what() << std::endl;
 		printf("+++++++++++++++++battery Serial Exception. %s \n", e.what() );
 	}
-
-
 }
 
 void BatteryModbus::publish(void* Data)
@@ -196,6 +188,18 @@ void BatteryModbus::publish(void* Data)
 		batData.soc = batData.soc > 100 ? 100 : batData.soc;
 		batData.state = batData.soc < charge_thresh_ ?
 			whi_interfaces::msg::WhiBattery::STA_NEED_CHARGING : batData.state;
+	}
+	if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
+	{
+		uint8_t state = uint8_t(search->second);
+		if ((state & 0x01) != 0)
+		{
+			batData.state = whi_interfaces::msg::WhiBattery::STA_CHARGING;
+		}
+		else if ((state & 0x02) != 0)
+		{
+			batData.state = whi_interfaces::msg::WhiBattery::STA_NORMAL;
+		}
 	}
 	pub_data_->publish(batData);
 }
