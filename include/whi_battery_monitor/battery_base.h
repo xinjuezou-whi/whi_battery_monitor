@@ -53,11 +53,14 @@ public:
         tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*node_handle_);
     }
 
+    std::string getFrameId() const { return frame_id_; }
+
     virtual void request() = 0;
     virtual void publish(void* Data) = 0;
     virtual void parseProtocol(const std::string& ProtocolConfig) = 0;
     virtual int16_t readSoc() = 0;
     virtual int16_t readSoh() = 0;
+    virtual int16_t readState() = 0;
 
 protected:
     std::shared_ptr<rclcpp::Node> node_handle_{ nullptr };

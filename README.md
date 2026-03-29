@@ -27,8 +27,8 @@ Define the macro "DEBUG_INTERACTION" in file "whi_battery_monitor.h" and re-comp
 
 In mode of DEBUG_INTERACTION, whi_battery_monitor subscribes topic "debug_auto_charge" with type "whi_interface/WhiEng". User can publish such message to simulate the SOC of battery. Then open another terminal to publish the simulated battery SOC:
 ```
-ros2 topic pub -1 /debug_auto_charge whi_interfaces/WhiEng -- <SOC>
+ros2 topic pub -1 /debug_auto_charge whi_interfaces/msg/WhiEng "{eng_flag: <SOC>}"
 
 # e.g. if the namespace of robot is "whi_01", we want it to be charged while the charging threshold is set as 20%
-# ros2 topic pub -1 /debug_auto_charge whi_interfaces/WhiEng -- 19
+# ros2 topic pub -1 /debug_auto_charge whi_interfaces/msg/WhiEng "{eng_flag: 19}"
 ```

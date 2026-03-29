@@ -187,7 +187,7 @@ void BatteryModbus::publish(void* Data)
 		batData.soc = uint16_t(search->second);
 		batData.soc = batData.soc > 100 ? 100 : batData.soc;
 		batData.state = batData.soc < charge_thresh_ ?
-			whi_interfaces::msg::WhiBattery::STA_NEED_CHARGING : batData.state;
+			whi_interfaces::msg::WhiBattery::STA_NORMAL : batData.state;
 	}
 	if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
 	{
@@ -236,5 +236,18 @@ int16_t BatteryModbus::readSoh()
 	else
 	{
 		return -1;
+	}
+}
+
+int16_t BatteryModbus::readState()
+{
+	std::lock_guard<std::mutex> lock(soc_mtx_);
+	if (auto search = params_.params_map_.find("read_state"); search != params_.params_map_.end())
+	{
+		return search->second;
+	}
+	else
+	{
+		return whi_interfaces::msg::WhiBattery::STA_NORMAL;
 	}
 }

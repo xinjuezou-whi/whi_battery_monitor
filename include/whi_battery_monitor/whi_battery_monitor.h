@@ -18,20 +18,20 @@ Changelog:
 #pragma once
 #include "battery_base.h"
 #include <whi_motion_hw_interface/event_queue.h>
-#include <whi_interfaces/action/pose_registration.hpp>
 #include <whi_interfaces/msg/whi_eng.hpp>
-#include <whi_interfaces/msg/whi_motion_state.hpp>
+#include <whi_interfaces/msg/whi_state.hpp>
+#include <whi_interfaces/srv/whi_srv_battery_state.hpp>
 
-#include <std_msgs/msg/string.hpp>
+#include <std_msgs/msg/bool.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <nav2_msgs/action/navigate_to_pose.hpp>
+#include <nav2_msgs/action/back_up.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
-#include <std_srvs/srv/set_bool.hpp>
 #include <thread>
 #include <atomic>
 
-#define DEBUG_INTERACTION 0
+#define DEBUG_INTERACTION 1
 
 namespace whi_motion_interface
 {
@@ -50,27 +50,27 @@ namespace whi_motion_interface
         void init();
         void update();
         void handleAutoCharge(int16_t Soc);
-        bool setMoveBaseGoal(const geometry_msgs::msg::Pose* Goal, Intertype Blocktype);
-        void cancelMovebaseGoal();
+        bool setNavToPoseGoal(const geometry_msgs::msg::Pose& Goal);
+        void cancelNavToPoseGoal();
         using NavToGoalHandle = rclcpp_action::ClientGoalHandle<nav2_msgs::action::NavigateToPose>;
-        void callbackMoveBaseGoalResponse(const NavToGoalHandle::SharedPtr& GoalHandle);
-        void callbackMoveBaseGoalResult(const NavToGoalHandle::WrappedResult& Result);
-        void callbackMoveBaseGoalFeedback(NavToGoalHandle::SharedPtr GoalHandle,
+        void callbackNavToPoseGoalResponse(const NavToGoalHandle::SharedPtr& GoalHandle);
+        void callbackNavToPoseGoalResult(const NavToGoalHandle::WrappedResult& Result);
+        void callbackNavToPoseGoalFeedback(NavToGoalHandle::SharedPtr GoalHandle,
             const std::shared_ptr<const nav2_msgs::action::NavigateToPose::Feedback> Feedback);
-        bool setPoseRegGoal();
-        using PoseRegGoalHandle = rclcpp_action::ClientGoalHandle<whi_interfaces::action::PoseRegistration>;
-        void callbackPoseRegGoalResponse(const PoseRegGoalHandle::SharedPtr& GoalHandle);
-        void callbackPoseRegGoalResult(const PoseRegGoalHandle::WrappedResult& Result);
-        void callbackPoseRegGoalFeedback(PoseRegGoalHandle::SharedPtr GoalHandle,
-            const std::shared_ptr<const whi_interfaces::action::PoseRegistration::Feedback> Feedback);
-        void subCallbackCurrentGoal(const geometry_msgs::msg::PoseStamped::SharedPtr Goal);
+        bool setBackupGoal();
+        using BackupHandle = rclcpp_action::ClientGoalHandle<nav2_msgs::action::BackUp>;
+        void callbackBackupGoalResponse(const BackupHandle::SharedPtr& GoalHandle);
+        void callbackBackupGoalResult(const BackupHandle::WrappedResult& Result);
+        void callbackBackupGoalFeedback(BackupHandle::SharedPtr GoalHandle,
+            const std::shared_ptr<const nav2_msgs::action::BackUp::Feedback> Feedback);
         void threadEventQueue();
         void setFailedRetry();
-        bool exceedMaxTryTime(const geometry_msgs::msg::Pose& SrcPose, const geometry_msgs::msg::Pose& DstPose,
-            const geometry_msgs::msg::Pose& PrePose, double TimeSpan);
-        void pubStateMsg(const std::string& Msg);
-        void isNewGoalArrived();
-        void subCallbackMotionState(const whi_interfaces::msg::WhiMotionState::SharedPtr MotionState);
+        void publishState(int Level, const std::string& Key, const std::string& Value,
+		    const std::string& Description = std::string(""));
+        void onServiceState(const std::shared_ptr<whi_interfaces::srv::WhiSrvBatteryState::Request> Request,
+            std::shared_ptr<whi_interfaces::srv::WhiSrvBatteryState::Response> Response);
+        void subCallbackChargeTrigger(const std_msgs::msg::Bool::SharedPtr Msg);
+        bool activateCharge(bool Activate);
 
     protected:
         std::shared_ptr<rclcpp::Node> node_handle_{ nullptr };
@@ -82,31 +82,27 @@ namespace whi_motion_interface
         bool auto_charge_active_{ true };
         bool charger_handshake_{ true };
         double failed_retry_delay_{ 10.0 };
-        double movebase_try_max_time_{ 10.0 };
-        double movebase_try_time_{ 0.0 };
-        double movebase_stuck_time_{ 0.0 };
         std::pair<bool, double> failed_retry_{ false, failed_retry_delay_ };
         int charge_thresh_{ 20 };
         int ready_thresh_{ 80 };
         int full_thresh_{ 100 };
-        geometry_msgs::msg::Pose coarse_goal_;
-        geometry_msgs::msg::Pose buffer_goal_;
-        double xy_tolerance_{ 0.05 };
-        using MoveBaseClient = rclcpp_action::Client<nav2_msgs::action::NavigateToPose>;
-        MoveBaseClient::SharedPtr movebase_client_{ nullptr };
-        using PoseRegClient = rclcpp_action::Client<whi_interfaces::action::PoseRegistration>;
-        PoseRegClient::SharedPtr pose_reg_client_{ nullptr };
-        int pose_registration_tried_count_{ 0 };
-        rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr sub_current_goal_{ nullptr };
-        rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_state_{ nullptr };
+        geometry_msgs::msg::Pose prestage_goal_;
+        std::shared_ptr<geometry_msgs::msg::Pose> buffer_goal_{ nullptr };
+        double backup_dist_{ 1.0 };
+        double backup_velocity_{ 0.15 };
+        double backup_time_allowance_{ 10.0 };
+        using NavToPoseClient = rclcpp_action::Client<nav2_msgs::action::NavigateToPose>;
+        NavToPoseClient::SharedPtr nav_client_{ nullptr };
+        using BackupClient = rclcpp_action::Client<nav2_msgs::action::BackUp>;
+        BackupClient::SharedPtr backup_client_{ nullptr };
+        rclcpp::Publisher<whi_interfaces::msg::WhiState>::SharedPtr pub_state_{ nullptr };
         EventQueue::UniquePtr queue_move_base_{ nullptr };
         std::thread th_queue_;
         std::atomic_bool terminated_{ false };
-        rclcpp::TimerBase::SharedPtr non_realtime_new_arrived_{ nullptr };
-        rclcpp::Client<std_srvs::srv::SetBool>::SharedPtr new_arrived_client_;
-        int motion_state_{ whi_interfaces::msg::WhiMotionState::STA_STANDBY };
-        rclcpp::Subscription<whi_interfaces::msg::WhiMotionState>::SharedPtr sub_motion_state_{ nullptr };
+        rclcpp::Service<whi_interfaces::srv::WhiSrvBatteryState>::SharedPtr service_state_{ nullptr};
+        rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr sub_charge_trigger_{ nullptr };
 #if DEBUG_INTERACTION
+        rclcpp::Time pre_time_;
         int16_t debug_soc_{ 100 };
         rclcpp::Subscription<whi_interfaces::msg::WhiEng>::SharedPtr sub_eng_{ nullptr };
         void subCallbackEngMsg(const whi_interfaces::msg::WhiEng::SharedPtr Msg);

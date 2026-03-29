@@ -2,19 +2,19 @@ whi_battery_monitor:
   ros__parameters:
     loop_hz: 5.0  # hz
     frame_id: battery
-    new_arrived_service: new_arrived
     charge_thresh: 20
     ready_thresh: 80
     full_thresh: 100
     auto_charge:
-      enabled: false
+      enabled: true
       charger_handshake: false
-      coarse_pose: [0.301, -0.271, 12.546]  # [x, y, yaw]
-      buffer_pose: [-1.60547, -0.58586, -168.81178]  # [x, y, yaw]
-      positioned_xy_tolerance: 0.05
+      coarse_pose: [1.3, 1.0, -22.0]  # [x, y, yaw]
+      buffer_pose: [0.04, -0.45, -113.32]  # [x, y, yaw]
+      backup:
+        dist: 1.0
+        velocity: 0.15
+        time_allowance: 10.0
       failed_retry_delay: 10.0  # second
-      move_base_max_try_time: 10.0  # second
-      motion_state_topic: "motion_state"
     hardware: modbus
     canbus:
       protocol_config: /home/nvidia/ros2_ws/src/whi_battery_monitor/config/can_protocol.yaml

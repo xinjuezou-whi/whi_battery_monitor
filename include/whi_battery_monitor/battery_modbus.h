@@ -42,6 +42,7 @@ public:
 	void parseProtocol(const std::string& ProtocolConfig) override;
 	int16_t readSoc() override;
 	int16_t readSoh() override;
+	int16_t readState() override;
 
 protected:
 	std::string module_;
