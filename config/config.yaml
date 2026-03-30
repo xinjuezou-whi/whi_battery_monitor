@@ -15,6 +15,8 @@ whi_battery_monitor:
         velocity: 0.15
         time_allowance: 10.0
       failed_retry_delay: 10.0  # second
+      io_service: modbus_io_request
+      io_addr: 17
     hardware: modbus
     canbus:
       protocol_config: /home/nvidia/ros2_ws/src/whi_battery_monitor/config/can_protocol.yaml

@@ -103,10 +103,6 @@ namespace whi_motion_interface
         }
         battery_inst_->setPublishParams(frameId, "battery_data");
 
-        sub_charge_trigger_ = node_handle_->create_subscription<std_msgs::msg::Bool>(
-            "charge_trigger", 10,
-			std::bind(&BatteryMonitor::subCallbackChargeTrigger, this, std::placeholders::_1));
-
         // auto charge mechanism
         node_handle_->declare_parameter("auto_charge.enabled", true);
         node_handle_->declare_parameter("auto_charge.charger_handshake", true);
@@ -183,6 +179,12 @@ namespace whi_motion_interface
                 node_handle_, "backup");
             service_state_ = node_handle_->create_service<whi_interfaces::srv::WhiSrvBatteryState>("battery_state", 
                 std::bind(&BatteryMonitor::onServiceState, this, std::placeholders::_1, std::placeholders::_2));
+            
+            node_handle_->declare_parameter("auto_charge.io_service", "modbus_io_request`");
+            auto ioService = node_handle_->get_parameter("auto_charge.io_service").as_string();
+            node_handle_->declare_parameter("auto_charge.io_addr", 17);
+            io_addr_ = node_handle_->get_parameter("auto_charge.io_addr").as_int();
+            io_client_ = node_handle_->create_client<whi_interfaces::srv::WhiSrvIo>(ioService);
         }
 
 #if DEBUG_INTERACTION
@@ -281,7 +283,7 @@ namespace whi_motion_interface
                 }
                 else if (state_ == whi_interfaces::msg::WhiBattery::STA_DOCKING)
                 {
-#if DEBUG_INTERACTION
+#if 1 // temporary solution for unclear about the states from battery(ambiguous protocol)
                     if ((node_handle_->now() - pre_time_).seconds() > 5.0)
 #else
                     battery_inst_->request();
@@ -321,7 +323,12 @@ namespace whi_motion_interface
                     }
                     else
                     {
-                        activateCharge(false);
+                        // activateCharge(false);
+                        // IMPORTANT: DO NOT SPIN NODE IN ROS LOOP,
+                        // otherwise it would cause state re-entry bug
+                        // using the eventqueue to do so in the separate thread
+                        queue_move_base_->produce(
+                            std::bind(&BatteryMonitor::activateCharge, this, false), "io");
                         // then backup first
                         setBackupGoal();
                     }
@@ -399,30 +406,10 @@ namespace whi_motion_interface
         {
             if (state_ == whi_interfaces::msg::WhiBattery::STA_PRE_STAGING)
             {
-                // charge IO request
-                // if succeed change state to DOCKING
-                // else move to buffer pose and change state to fault
-#if DEBUG_INTERACTION
-                if (true)
-#else
-                if (IO request succeed)
+                state_ = whi_interfaces::msg::WhiBattery::STA_DOCKING;
+#if 1
+                pre_time_ = node_handle_->now();
 #endif
-                {
-                    state_ = whi_interfaces::msg::WhiBattery::STA_DOCKING;
-#if DEBUG_INTERACTION
-                    pre_time_ = node_handle_->now();
-#endif
-                }
-                else
-                {
-                    state_ = whi_interfaces::msg::WhiBattery::STA_FAULT;
-
-                    // IMPORTANT: DO NOT SEND GOAL DIRECTLY IN ITS CALLBACK DONE,
-                    // otherwise it would cause state re-entry bug
-                    // using the eventqueue to send goal in separate thread
-                    queue_move_base_->produce(
-                        std::bind(&BatteryMonitor::setBackupGoal, this), "move_base");
-                }
             }
             else if (state_ == whi_interfaces::msg::WhiBattery::STA_FAULT)
             {
@@ -593,23 +580,41 @@ namespace whi_motion_interface
         Response->result = true;
     }
 
-    void BatteryMonitor::subCallbackChargeTrigger(const std_msgs::msg::Bool::SharedPtr Msg)
-    {
-        activateCharge(Msg->data);
-    }
-
     bool BatteryMonitor::activateCharge(bool Activate)
     {
-        if (Activate)
+        if (io_client_)
         {
-            // io swith on
+            auto request = std::make_shared<whi_interfaces::srv::WhiSrvIo::Request>();
+            request->io.addr = io_addr_;
+            request->io.operation = 1;
+            request->io.level = Activate ? 1 : 0;
+
+            auto resultFuture = io_client_->async_send_request(request);
+            if (rclcpp::spin_until_future_complete(node_handle_, resultFuture) ==
+                rclcpp::FutureReturnCode::SUCCESS)
+            {
+                auto result = resultFuture.get();
+                if (result->result)
+                {
+                    return true;
+                }
+                else
+                {
+                    RCLCPP_ERROR(node_handle_->get_logger(), "IO service returned failure");
+                    return false;
+                }
+            }
+            else
+            {
+                RCLCPP_ERROR(node_handle_->get_logger(), "Failed to call IO service");
+                return false;
+            }
         }
         else
         {
-            // io swith off
+            RCLCPP_ERROR(node_handle_->get_logger(), "IO service is not initialized");
+            return false;
         }
-
-        return true;
     }
 
 #if DEBUG_INTERACTION

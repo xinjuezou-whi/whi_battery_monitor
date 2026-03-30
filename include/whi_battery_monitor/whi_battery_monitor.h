@@ -21,8 +21,8 @@ Changelog:
 #include <whi_interfaces/msg/whi_eng.hpp>
 #include <whi_interfaces/msg/whi_state.hpp>
 #include <whi_interfaces/srv/whi_srv_battery_state.hpp>
+#include <whi_interfaces/srv/whi_srv_io.hpp>
 
-#include <std_msgs/msg/bool.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <nav2_msgs/action/navigate_to_pose.hpp>
 #include <nav2_msgs/action/back_up.hpp>
@@ -69,7 +69,6 @@ namespace whi_motion_interface
 		    const std::string& Description = std::string(""));
         void onServiceState(const std::shared_ptr<whi_interfaces::srv::WhiSrvBatteryState::Request> Request,
             std::shared_ptr<whi_interfaces::srv::WhiSrvBatteryState::Response> Response);
-        void subCallbackChargeTrigger(const std_msgs::msg::Bool::SharedPtr Msg);
         bool activateCharge(bool Activate);
 
     protected:
@@ -100,12 +99,15 @@ namespace whi_motion_interface
         std::thread th_queue_;
         std::atomic_bool terminated_{ false };
         rclcpp::Service<whi_interfaces::srv::WhiSrvBatteryState>::SharedPtr service_state_{ nullptr};
-        rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr sub_charge_trigger_{ nullptr };
+        rclcpp::Client<whi_interfaces::srv::WhiSrvIo>::SharedPtr io_client_{ nullptr };
+        int io_addr_{ 0 };
 #if DEBUG_INTERACTION
-        rclcpp::Time pre_time_;
         int16_t debug_soc_{ 100 };
         rclcpp::Subscription<whi_interfaces::msg::WhiEng>::SharedPtr sub_eng_{ nullptr };
         void subCallbackEngMsg(const whi_interfaces::msg::WhiEng::SharedPtr Msg);
+#endif
+#if 1
+        rclcpp::Time pre_time_;
 #endif
     };
 }
