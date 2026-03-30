@@ -147,7 +147,10 @@ void BatteryModbus::request()
 							int value = 0;
 							for (const auto& byte : param.second.bytes_)
 							{
-								value |= int8_t(rbuff[byte.index_] << byte.shift_.bits_);
+								if (byte.index_ < count)
+								{
+									value |= int8_t(rbuff[byte.index_] << byte.shift_.bits_);
+								}
 							}
 							params_.params_map_[param.first] = value;
 

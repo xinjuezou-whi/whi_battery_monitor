@@ -171,8 +171,6 @@ namespace whi_motion_interface
             node_handle_->declare_parameter("auto_charge.backup.time_allowance", 10.0);
             backup_time_allowance_ = node_handle_->get_parameter("auto_charge.backup.time_allowance").as_double();
 
-            pub_state_ = node_handle_->create_publisher<whi_interfaces::msg::WhiState>("whi_state", 10);
-
             nav_client_ = rclcpp_action::create_client<nav2_msgs::action::NavigateToPose>(
                 node_handle_, "navigate_to_pose");
             backup_client_ = rclcpp_action::create_client<nav2_msgs::action::BackUp>(
@@ -186,6 +184,8 @@ namespace whi_motion_interface
             io_addr_ = node_handle_->get_parameter("auto_charge.io_addr").as_int();
             io_client_ = node_handle_->create_client<whi_interfaces::srv::WhiSrvIo>(ioService);
         }
+
+        pub_state_ = node_handle_->create_publisher<whi_interfaces::msg::WhiState>("whi_state", 10);
 
 #if DEBUG_INTERACTION
         sub_eng_ = node_handle_->create_subscription<whi_interfaces::msg::WhiEng>(
