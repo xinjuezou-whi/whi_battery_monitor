@@ -69,7 +69,8 @@ namespace whi_motion_interface
 		    const std::string& Description = std::string(""));
         void onServiceState(const std::shared_ptr<whi_interfaces::srv::WhiSrvBatteryState::Request> Request,
             std::shared_ptr<whi_interfaces::srv::WhiSrvBatteryState::Response> Response);
-        bool activateCharge(bool Activate);
+        void activateCharge(bool Activate);
+        void chargeRelayState();
 
     protected:
         std::shared_ptr<rclcpp::Node> node_handle_{ nullptr };
@@ -101,13 +102,15 @@ namespace whi_motion_interface
         rclcpp::Service<whi_interfaces::srv::WhiSrvBatteryState>::SharedPtr service_state_{ nullptr};
         rclcpp::Client<whi_interfaces::srv::WhiSrvIo>::SharedPtr io_client_{ nullptr };
         int io_addr_{ 0 };
-#if DEBUG_INTERACTION
-        int16_t debug_soc_{ 100 };
-        rclcpp::Subscription<whi_interfaces::msg::WhiEng>::SharedPtr sub_eng_{ nullptr };
-        void subCallbackEngMsg(const whi_interfaces::msg::WhiEng::SharedPtr Msg);
-#endif
+        bool charge_relay_{ false };
 #if 1
         rclcpp::Time pre_time_;
 #endif
+
+        bool debug_simulate_charge_{ false };
+        bool debug_print_state_{ false };
+        int16_t debug_soc_{ 100 };
+        rclcpp::Subscription<whi_interfaces::msg::WhiEng>::SharedPtr sub_eng_{ nullptr };
+        void subCallbackEngMsg(const whi_interfaces::msg::WhiEng::SharedPtr Msg);
     };
 }

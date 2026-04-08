@@ -27,3 +27,6 @@ whi_battery_monitor:
       bus_addr: /dev/ttyUART_485_1
       device_addr: 0x01
       baudrate: 115200
+    debug:
+      simulate_charge: false
+      print_state: false
