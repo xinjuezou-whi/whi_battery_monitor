@@ -184,14 +184,6 @@ void BatteryModbus::publish(void* Data)
 	batData.header.frame_id = frame_id_;
 
 	auto params = (OperatingParams*)Data;
-
-	if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
-	{
-		batData.soc = uint16_t(search->second);
-		batData.soc = batData.soc > 100 ? 100 : batData.soc;
-		batData.state = batData.soc < charge_thresh_ ?
-			whi_interfaces::msg::WhiBattery::STA_NORMAL : batData.state;
-	}
 	if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
 	{
 		uint8_t state = uint8_t(search->second);
@@ -204,6 +196,14 @@ void BatteryModbus::publish(void* Data)
 			batData.state = whi_interfaces::msg::WhiBattery::STA_NORMAL;
 		}
 	}
+	if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
+	{
+		batData.soc = uint16_t(search->second);
+		batData.soc = batData.soc > 100 ? 100 : batData.soc;
+		batData.state = batData.soc < charge_thresh_ ?
+			whi_interfaces::msg::WhiBattery::STA_NEED_CHARGING : batData.state;
+	}
+
 	pub_data_->publish(batData);
 }
 
