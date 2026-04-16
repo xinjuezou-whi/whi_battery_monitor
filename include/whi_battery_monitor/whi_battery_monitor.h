@@ -105,13 +105,13 @@ namespace whi_motion_interface
         int io_addr_{ 0 };
         bool charge_relay_{ false };
         rclcpp::Publisher<whi_interfaces::msg::WhiIndicator>::SharedPtr pub_indicator_state_{ nullptr };
+        int16_t soc_{ 100 };
 #if 1
         rclcpp::Time pre_time_;
 #endif
 
         bool debug_simulate_charge_{ false };
         bool debug_print_state_{ false };
-        int16_t debug_soc_{ 100 };
         rclcpp::Subscription<whi_interfaces::msg::WhiEng>::SharedPtr sub_eng_{ nullptr };
         void subCallbackEngMsg(const whi_interfaces::msg::WhiEng::SharedPtr Msg);
     };

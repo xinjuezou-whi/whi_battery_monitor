@@ -50,7 +50,6 @@ public:
         data_topic_ = DataTopic;
 
         pub_data_ = node_handle_->create_publisher<whi_interfaces::msg::WhiBattery>(data_topic_, 10);
-        tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*node_handle_);
     }
 
     std::string getFrameId() const { return frame_id_; }
@@ -70,7 +69,6 @@ protected:
     uint16_t ready_thresh_{ 80 };
     uint16_t full_thresh_{ 100 };
     rclcpp::Publisher<whi_interfaces::msg::WhiBattery>::SharedPtr pub_data_{ nullptr };
-    std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_{ nullptr };
     uint32_t seq_{ 0 };
     std::mutex soc_mtx_;
 };

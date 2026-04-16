@@ -7,6 +7,6 @@ feedbacks:
   - param: read_soc
     base_addr: 0x00
     bytes: { 3: 8, 4: 0 }
-  - param: read_state
-    base_addr: 0x00
-    bytes: { 8: 0 }
+  # - param: read_state
+  #   base_addr: 0x00
+  #   bytes: { 8: 0 }

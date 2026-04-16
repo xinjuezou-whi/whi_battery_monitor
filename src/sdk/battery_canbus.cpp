@@ -68,25 +68,28 @@ void BatteryCanbus::request()
 
 void BatteryCanbus::publish(void* Data)
 {
-	whi_interfaces::msg::WhiBattery batData;
-	batData.header.stamp = node_handle_->get_clock()->now();
-	batData.header.frame_id = frame_id_;
-
-	auto params = (OperatingParams*)Data;
-	if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
+	if (pub_data_)
 	{
-		batData.state = search->second > 0 ?
-			whi_interfaces::msg::WhiBattery::STA_CHARGING : whi_interfaces::msg::WhiBattery::STA_NORMAL;
-	}
-	if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
-	{
-		batData.soc = uint16_t(search->second);
-		batData.soc = batData.soc > 110 ? 110 : batData.soc;
-		batData.state = batData.soc < charge_thresh_ ?
-			whi_interfaces::msg::WhiBattery::STA_NEED_CHARGING : batData.state;
-	}
+		whi_interfaces::msg::WhiBattery batData;
+		batData.header.stamp = node_handle_->get_clock()->now();
+		batData.header.frame_id = frame_id_;
 
-	pub_data_->publish(batData);
+		auto params = (OperatingParams*)Data;
+		if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
+		{
+			batData.state = search->second > 0 ?
+				whi_interfaces::msg::WhiBattery::STA_CHARGING : whi_interfaces::msg::WhiBattery::STA_NORMAL;
+		}
+		if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
+		{
+			batData.soc = uint16_t(search->second);
+			batData.soc = batData.soc > 110 ? 110 : batData.soc;
+			batData.state = batData.soc < charge_thresh_ ?
+				whi_interfaces::msg::WhiBattery::STA_NEED_CHARGING : batData.state;
+		}
+
+		pub_data_->publish(batData);
+	}
 }
 
 void BatteryCanbus::parseProtocol(const std::string& ProtocolConfig)
@@ -172,11 +175,8 @@ void BatteryCanbus::threadRead()
 				}
 			}
 
-			if (pub_data_ && tf_broadcaster_)
-			{
-				// publish the data
-				publish(&params_);
-			}
+			// publish the data
+			publish(&params_);
 
 #ifdef DEBUG
 			std::cout << "val " << val << " raw " << int(read[5]) << " " << int(read[4]) << std::endl;

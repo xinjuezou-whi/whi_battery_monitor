@@ -194,6 +194,16 @@ namespace whi_motion_interface
                 std::bind(&BatteryMonitor::subCallbackEngMsg, this, std::placeholders::_1));
         }
 
+        if (debug_simulate_charge_)
+        {
+            soc_ = 100;
+        }
+        else
+        {
+            battery_inst_->request();
+            soc_ = battery_inst_->readSoc();
+        }
+
         // spinner
         node_handle_->declare_parameter("loop_hz", 10.0);
         loop_hz_ = node_handle_->get_parameter("loop_hz").as_double();
@@ -204,48 +214,54 @@ namespace whi_motion_interface
 
     void BatteryMonitor::update()
     {   
-        static rclcpp::Time last_time = node_handle_->now();
-        rclcpp::Time current_time = node_handle_->now();
-        elapsed_time_ = current_time - last_time;
-        last_time = current_time;
+        static rclcpp::Time lastTime = node_handle_->now();
+        rclcpp::Time currentTime = node_handle_->now();
+        elapsed_time_ = currentTime - lastTime;
+        lastTime = currentTime;
 
         if (!failed_retry_.first)
         {
-            auto soc = debug_soc_;
             if (!debug_simulate_charge_)
             {
-                battery_inst_->request();
-                soc = battery_inst_->readSoc();
+                static rclcpp::Time lastReadTime = node_handle_->now();
+                if ((currentTime - lastReadTime).seconds() > 2.0)
+                {
+                    battery_inst_->request();
+                    lastReadTime = currentTime;
+                }
+                
+                auto current = battery_inst_->readSoc();
+                soc_ = fabs(current - soc_) < 10 ? current : soc_; // if the soc changes too much suddenly, consider it as a read failure and retry in next loop
             }
 
-            handleAutoCharge(soc);
+            handleAutoCharge(soc_);
             if (debug_print_state_)
             {
                 switch (state_)
                 {
                 case whi_interfaces::msg::WhiBattery::STA_NORMAL:
-                    std::cout << "normal: " << soc << std::endl;
+                    std::cout << "normal: " << soc_ << std::endl;
                     break;
                 case whi_interfaces::msg::WhiBattery::STA_PRE_STAGING:
-                    std::cout << "pre staging: " << soc << std::endl;
+                    std::cout << "pre staging: " << soc_ << std::endl;
                     break;
                 case whi_interfaces::msg::WhiBattery::STA_DOCKING:
-                    std::cout << "docking: " << soc << std::endl;
+                    std::cout << "docking: " << soc_ << std::endl;
                     break;
                 case whi_interfaces::msg::WhiBattery::STA_CHARGING:
-                    std::cout << "charging: " << soc << std::endl;
+                    std::cout << "charging: " << soc_ << std::endl;
                     break;
                 case whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK:
-                    std::cout << "charging but good for task: " << soc << std::endl;
+                    std::cout << "charging but good for task: " << soc_ << std::endl;
                     break;
                 case whi_interfaces::msg::WhiBattery::STA_FAILURE_RECOVERING:
-                    std::cout << "failure recovering: " << soc << std::endl;
+                    std::cout << "failure recovering: " << soc_ << std::endl;
                     break;
                 case whi_interfaces::msg::WhiBattery::STA_FAULT:
-                    std::cout << "fault: " << soc << std::endl;
+                    std::cout << "fault: " << soc_ << std::endl;
                     break;
                 default:
-                    std::cout << "unexpected state " << state_ << ": " << soc << std::endl;
+                    std::cout << "unexpected state " << state_ << ": " << soc_ << std::endl;
                     break;
                 }
             }
@@ -291,7 +307,7 @@ namespace whi_motion_interface
                 {
 #if 1 // temporary solution for unclear about the states from battery(ambiguous protocol)
                     chargeRelayState();
-                    if ((node_handle_->now() - pre_time_).seconds() > 3.0 && charge_relay_)
+                    if ((node_handle_->now() - pre_time_).seconds() > 5.0 || charge_relay_)
 #else
                     battery_inst_->request();
                     auto batState = battery_inst_->readState();
@@ -354,6 +370,17 @@ namespace whi_motion_interface
 
                 state_ = whi_interfaces::msg::WhiBattery::STA_NORMAL;
                 publishState(whi_interfaces::msg::WhiState::INFO, "state", "normal");
+            }
+            else
+            {
+                if (state_ == whi_interfaces::msg::WhiBattery::STA_CHARGING)
+                {
+                    publishState(whi_interfaces::msg::WhiState::INFO, "state", "charging");
+                }
+                else
+                {
+                    publishState(whi_interfaces::msg::WhiState::INFO, "state", "normal");
+                }
             }
         }
         else
@@ -653,6 +680,6 @@ namespace whi_motion_interface
 
     void BatteryMonitor::subCallbackEngMsg(const whi_interfaces::msg::WhiEng::SharedPtr Msg)
     {
-        debug_soc_ = Msg->eng_flag;
+        soc_ = Msg->eng_flag;
     }
 }

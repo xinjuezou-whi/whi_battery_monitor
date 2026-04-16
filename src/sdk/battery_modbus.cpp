@@ -154,10 +154,7 @@ void BatteryModbus::request()
 							}
 							params_.params_map_[param.first] = value;
 
-							if (pub_data_ && tf_broadcaster_)
-							{
-								publish(&params_);
-							}
+							publish(&params_);
 						}
 					}
 				}
@@ -179,32 +176,35 @@ void BatteryModbus::request()
 
 void BatteryModbus::publish(void* Data)
 {
-	whi_interfaces::msg::WhiBattery batData;
-	batData.header.stamp = node_handle_->get_clock()->now();
-	batData.header.frame_id = frame_id_;
-
-	auto params = (OperatingParams*)Data;
-	if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
+	if (pub_data_)
 	{
-		uint8_t state = uint8_t(search->second);
-		if ((state & 0x01) != 0)
-		{
-			batData.state = whi_interfaces::msg::WhiBattery::STA_CHARGING;
-		}
-		else if ((state & 0x02) != 0)
-		{
-			batData.state = whi_interfaces::msg::WhiBattery::STA_NORMAL;
-		}
-	}
-	if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
-	{
-		batData.soc = uint16_t(search->second);
-		batData.soc = batData.soc > 100 ? 100 : batData.soc;
-		batData.state = batData.soc < charge_thresh_ ?
-			whi_interfaces::msg::WhiBattery::STA_NEED_CHARGING : batData.state;
-	}
+		whi_interfaces::msg::WhiBattery batData;
+		batData.header.stamp = node_handle_->get_clock()->now();
+		batData.header.frame_id = frame_id_;
 
-	pub_data_->publish(batData);
+		auto params = (OperatingParams*)Data;
+		if (auto search = params->params_map_.find("read_state"); search != params->params_map_.end())
+		{
+			uint8_t state = uint8_t(search->second);
+			if ((state & 0x01) != 0)
+			{
+				batData.state = whi_interfaces::msg::WhiBattery::STA_CHARGING;
+			}
+			else if ((state & 0x02) != 0)
+			{
+				batData.state = whi_interfaces::msg::WhiBattery::STA_NORMAL;
+			}
+		}
+		if (auto search = params->params_map_.find("read_soc"); search != params->params_map_.end())
+		{
+			batData.soc = uint16_t(search->second);
+			batData.soc = batData.soc > 100 ? 100 : batData.soc;
+			batData.state = batData.soc < charge_thresh_ ?
+				whi_interfaces::msg::WhiBattery::STA_NEED_CHARGING : batData.state;
+		}
+
+		pub_data_->publish(batData);
+	}
 }
 
 void BatteryModbus::parseProtocol(const std::string& ProtocolConfig)
