@@ -8,8 +8,9 @@ whi_battery_monitor:
     auto_charge:
       enabled: true
       charger_handshake: false
-      coarse_pose: [1.3, 1.0, -22.0]  # [x, y, yaw]
-      buffer_pose: [0.04, -0.45, -113.32]  # [x, y, yaw]
+      # coarse_pose: [1.3, 1.0, -22.0]  # [x, y, yaw]
+      coarse_pose: [-1.0, 2.76, 158.22]  # [x, y, yaw]
+      # buffer_pose: [0.04, -0.45, -113.32]  # [x, y, yaw]
       backup:
         dist: 1.0
         velocity: 0.15
@@ -17,6 +18,7 @@ whi_battery_monitor:
       failed_retry_delay: 10.0  # second
       io_service: modbus_io_request
       io_addr: 17
+      indicator_topic: lamp_request
     hardware: modbus
     canbus:
       protocol_config: /home/nvidia/ros2_ws/src/whi_battery_monitor/config/can_protocol.yaml
@@ -28,5 +30,5 @@ whi_battery_monitor:
       device_addr: 0x01
       baudrate: 115200
     debug:
-      simulate_charge: false
-      print_state: false
+      simulate_charge: true
+      print_state: true

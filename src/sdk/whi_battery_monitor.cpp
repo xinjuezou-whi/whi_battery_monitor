@@ -179,6 +179,10 @@ namespace whi_motion_interface
             node_handle_->declare_parameter("auto_charge.io_addr", 17);
             io_addr_ = node_handle_->get_parameter("auto_charge.io_addr").as_int();
             io_client_ = node_handle_->create_client<whi_interfaces::srv::WhiSrvIo>(ioService);
+
+            node_handle_->declare_parameter("auto_charge.indicator_topic", "lamp_request`");
+            auto indicatorTopic = node_handle_->get_parameter("auto_charge.indicator_topic").as_string();
+			pub_indicator_state_ = node_handle_->create_publisher<whi_interfaces::msg::WhiIndicator>(indicatorTopic, 10);
         }
 
         pub_state_ = node_handle_->create_publisher<whi_interfaces::msg::WhiState>("whi_state", 10);
@@ -305,6 +309,10 @@ namespace whi_motion_interface
                 else if (state_ == whi_interfaces::msg::WhiBattery::STA_CHARGING)
                 {
                     publishState(whi_interfaces::msg::WhiState::INFO, "state", "charging");
+                    whi_interfaces::msg::WhiIndicator indicatorMsg;
+                    indicatorMsg.name = "lamp";
+                    indicatorMsg.param = "charging";
+                    pub_indicator_state_->publish(indicatorMsg);
                 }
             }
             else if (Soc >= ready_thresh_ && Soc < full_thresh_)

@@ -20,6 +20,7 @@ Changelog:
 #include <whi_motion_hw_interface/event_queue.h>
 #include <whi_interfaces/msg/whi_eng.hpp>
 #include <whi_interfaces/msg/whi_state.hpp>
+#include <whi_interfaces/msg/whi_indicator.hpp>
 #include <whi_interfaces/srv/whi_srv_battery_state.hpp>
 #include <whi_interfaces/srv/whi_srv_io.hpp>
 
@@ -103,6 +104,7 @@ namespace whi_motion_interface
         rclcpp::Client<whi_interfaces::srv::WhiSrvIo>::SharedPtr io_client_{ nullptr };
         int io_addr_{ 0 };
         bool charge_relay_{ false };
+        rclcpp::Publisher<whi_interfaces::msg::WhiIndicator>::SharedPtr pub_indicator_state_{ nullptr };
 #if 1
         rclcpp::Time pre_time_;
 #endif
