@@ -140,7 +140,7 @@ namespace whi_motion_interface
             
             std::vector<double> bufferList;
             node_handle_->declare_parameter("auto_charge.buffer_pose", std::vector<double>{});
-            if (node_handle_->get_parameter("auto_charge.buffer_pose", bufferList))
+            if (node_handle_->get_parameter("auto_charge.buffer_pose", bufferList) && !bufferList.empty())
             {
                 if (bufferList.size() < 2)
                 {
