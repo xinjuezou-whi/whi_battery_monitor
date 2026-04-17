@@ -29,6 +29,9 @@ Changelog:
 #include <nav2_msgs/action/back_up.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
+#include <tf2_ros/buffer.h>
+#include <tf2_ros/transform_listener.h>
+
 #include <thread>
 #include <atomic>
 
@@ -72,6 +75,8 @@ namespace whi_motion_interface
             std::shared_ptr<whi_interfaces::srv::WhiSrvBatteryState::Response> Response);
         void activateCharge(bool Activate);
         void chargeRelayState();
+        void callbackDockPose(const geometry_msgs::msg::PoseStamped::SharedPtr Msg);
+        bool isInDockingPose(double Tolerance = 0.2);
 
     protected:
         std::shared_ptr<rclcpp::Node> node_handle_{ nullptr };
@@ -106,6 +111,13 @@ namespace whi_motion_interface
         bool charge_relay_{ false };
         rclcpp::Publisher<whi_interfaces::msg::WhiIndicator>::SharedPtr pub_indicator_state_{ nullptr };
         int16_t soc_{ 100 };
+        rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr sub_dock_pose_{ nullptr };
+        geometry_msgs::msg::PoseStamped dock_pose_in_global_;
+        std::shared_ptr<tf2_ros::Buffer> tf_;
+        std::unique_ptr<tf2_ros::TransformListener> tf_listener_{ nullptr };
+        std::string global_frame_{ "odom" };
+        std::string base_frame_{ "base_link" };
+        double in_dock_dist_{ 0.7 };
 #if 1
         rclcpp::Time pre_time_;
 #endif

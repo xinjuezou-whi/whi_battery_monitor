@@ -19,6 +19,10 @@ whi_battery_monitor:
       io_service: modbus_io_request
       io_addr: 17
       indicator_topic: lamp_request
+      global_frame: odom
+      base_frame: base_link
+      dock_pose_topic: detected_dynamic_pose
+      in_dock_dist: 0.7
     hardware: modbus
     canbus:
       protocol_config: /home/nvidia/ros2_ws/src/whi_battery_monitor/config/can_protocol.yaml
@@ -30,5 +34,5 @@ whi_battery_monitor:
       device_addr: 0x01
       baudrate: 115200
     debug:
-      simulate_charge: true
+      simulate_charge: false
       print_state: true

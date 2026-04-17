@@ -19,7 +19,8 @@ All text above must be included in any redistribution.
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 #include <angles/angles.h>
 #include <std_msgs/msg/string.hpp>
-
+#include <nav2_util/robot_utils.hpp>
+#include <nav2_util/geometry_utils.hpp>
 
 namespace whi_motion_interface
 {
@@ -183,6 +184,20 @@ namespace whi_motion_interface
             node_handle_->declare_parameter("auto_charge.indicator_topic", "lamp_request`");
             auto indicatorTopic = node_handle_->get_parameter("auto_charge.indicator_topic").as_string();
 			pub_indicator_state_ = node_handle_->create_publisher<whi_interfaces::msg::WhiIndicator>(indicatorTopic, 10);
+
+            node_handle_->declare_parameter("auto_charge.dock_pose_topic", "detected_dynamic_pose");
+            auto dockPoseTopic = node_handle_->get_parameter("auto_charge.dock_pose_topic").as_string();
+            sub_dock_pose_ = node_handle_->create_subscription<geometry_msgs::msg::PoseStamped>(
+				dockPoseTopic, 1, std::bind(&BatteryMonitor::callbackDockPose, this, std::placeholders::_1));
+            node_handle_->declare_parameter("auto_charge.global_frame", "odom");
+            global_frame_ = node_handle_->get_parameter("auto_charge.global_frame").as_string();
+            node_handle_->declare_parameter("auto_charge.base_frame", "base_link");
+            base_frame_ = node_handle_->get_parameter("auto_charge.base_frame").as_string();
+            tf_ = std::make_shared<tf2_ros::Buffer>(node_handle_->get_clock());
+            tf_->setUsingDedicatedThread(true);
+            tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_);
+            node_handle_->declare_parameter("auto_charge.in_dock_dist", 1.0);
+            in_dock_dist_ = node_handle_->get_parameter("auto_charge.in_dock_dist").as_double();
         }
 
         pub_state_ = node_handle_->create_publisher<whi_interfaces::msg::WhiState>("whi_state", 10);
@@ -221,17 +236,18 @@ namespace whi_motion_interface
 
         if (!failed_retry_.first)
         {
-            if (!debug_simulate_charge_)
+            static rclcpp::Time lastReadTime = node_handle_->now();
+            if ((currentTime - lastReadTime).seconds() > 2.0)
             {
-                static rclcpp::Time lastReadTime = node_handle_->now();
-                if ((currentTime - lastReadTime).seconds() > 2.0)
+                lastReadTime = currentTime;
+
+                if (!debug_simulate_charge_)
                 {
                     battery_inst_->request();
-                    lastReadTime = currentTime;
+                    auto current = battery_inst_->readSoc();
+                    soc_ = fabs(current - soc_) < 15 ? current : soc_; // if the soc changes too much suddenly, consider it as a read failure and retry in next loop
                 }
-                
-                auto current = battery_inst_->readSoc();
-                soc_ = fabs(current - soc_) < 10 ? current : soc_; // if the soc changes too much suddenly, consider it as a read failure and retry in next loop
+                // chargeRelayState();
             }
 
             handleAutoCharge(soc_);
@@ -306,7 +322,6 @@ namespace whi_motion_interface
                 else if (state_ == whi_interfaces::msg::WhiBattery::STA_DOCKING)
                 {
 #if 1 // temporary solution for unclear about the states from battery(ambiguous protocol)
-                    chargeRelayState();
                     if ((node_handle_->now() - pre_time_).seconds() > 5.0 || charge_relay_)
 #else
                     battery_inst_->request();
@@ -340,8 +355,7 @@ namespace whi_motion_interface
 
                 if (state_ == whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK)
                 {
-                    chargeRelayState();
-                    if (!charge_relay_)
+                    if (!isInDockingPose(in_dock_dist_))
                     {
                         state_ = whi_interfaces::msg::WhiBattery::STA_NORMAL;
                     }
@@ -676,6 +690,31 @@ namespace whi_motion_interface
         {
             RCLCPP_ERROR(node_handle_->get_logger(), "IO service is not initialized");
         }
+    }
+
+    void BatteryMonitor::callbackDockPose(const geometry_msgs::msg::PoseStamped::SharedPtr Msg)
+    {
+        // get transform from dock pose to global frame
+        geometry_msgs::msg::TransformStamped transform = tf_->lookupTransform(
+            global_frame_,                 // target frame
+            Msg->header.frame_id,    // source frame
+            tf2::TimePointZero             // latest available
+        );
+        tf2::doTransform(*Msg, dock_pose_in_global_, transform);
+    }
+
+    bool BatteryMonitor::isInDockingPose(double Tolerance/* = 0.1*/)
+    {
+        geometry_msgs::msg::PoseStamped currentPose;
+		if (!nav2_util::getCurrentPose(currentPose, *tf_, global_frame_, base_frame_, 0.5))
+		{
+			RCLCPP_ERROR(node_handle_->get_logger(), "Current robot pose is not available");
+            return false;
+		}
+
+        auto dist = nav2_util::geometry_utils::euclidean_distance(dock_pose_in_global_, currentPose);
+
+        return dist < Tolerance;
     }
 
     void BatteryMonitor::subCallbackEngMsg(const whi_interfaces::msg::WhiEng::SharedPtr Msg)
