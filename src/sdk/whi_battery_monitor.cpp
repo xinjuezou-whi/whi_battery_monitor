@@ -54,7 +54,9 @@ namespace whi_motion_interface
         frameId = node_handle_->get_parameter("frame_id").as_string();
         charge_thresh_ = node_handle_->get_parameter("charge_thresh").as_int();
         ready_thresh_ = node_handle_->get_parameter("ready_thresh").as_int();
+        ready_thresh_ = ready_thresh_ <= charge_thresh_ ? charge_thresh_ + 1 : ready_thresh_;
         full_thresh_ = node_handle_->get_parameter("full_thresh").as_int();
+        full_thresh_ = full_thresh_ < ready_thresh_ ? ready_thresh_ + 1 : full_thresh_;
         debug_simulate_charge_ = node_handle_->get_parameter("debug.simulate_charge").as_bool();
         debug_print_state_ = node_handle_->get_parameter("debug.print_state").as_bool();
 
