@@ -386,6 +386,9 @@ namespace whi_motion_interface
         RCLCPP_INFO(node_handle_->get_logger(), "Waiting for the navigate_to_pose action server to come up");
 	    if (!nav_client_->wait_for_action_server(std::chrono::seconds(1)))
 	    {
+            // try later
+            setFailedRetry();
+
             RCLCPP_WARN_STREAM(node_handle_->get_logger(), 
                 "can't set the goal to navigate_to_pose, please check if the action server is on");
 		    return false;
