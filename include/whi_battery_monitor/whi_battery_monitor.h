@@ -69,6 +69,7 @@ namespace whi_motion_interface
             const std::shared_ptr<const nav2_msgs::action::BackUp::Feedback> Feedback);
         void threadEventQueue();
         void setFailedRetry();
+        void publishState(int State);
         void publishState(int Level, const std::string& Key, const std::string& Value,
 		    const std::string& Description = std::string(""));
         void onServiceState(const std::shared_ptr<whi_interfaces::srv::WhiSrvBatteryState::Request> Request,
@@ -118,9 +119,6 @@ namespace whi_motion_interface
         std::string global_frame_{ "odom" };
         std::string base_frame_{ "base_link" };
         double in_dock_dist_{ 0.7 };
-#if 1
-        rclcpp::Time pre_time_;
-#endif
 
         bool debug_simulate_charge_{ false };
         bool debug_print_state_{ false };

@@ -243,57 +243,27 @@ namespace whi_motion_interface
         elapsed_time_ = currentTime - lastTime;
         lastTime = currentTime;
 
+        static rclcpp::Time lastReadTime = node_handle_->now();
+        if ((currentTime - lastReadTime).seconds() > publish_duration_)
+        {
+            lastReadTime = currentTime;
+
+            if (!debug_simulate_charge_)
+            {
+                battery_inst_->request();
+                auto current = battery_inst_->readSoc();
+                // if the soc changes too much suddenly, consider it as a read failure and retry in next loop
+                if (soc_ == -1 || fabs(current - soc_) < 10)
+                {
+                    soc_ = current;
+                }
+            }
+            chargeRelayState();
+        }
+
         if (!failed_retry_.first)
         {
-            static rclcpp::Time lastReadTime = node_handle_->now();
-            if ((currentTime - lastReadTime).seconds() > publish_duration_)
-            {
-                lastReadTime = currentTime;
-
-                if (!debug_simulate_charge_)
-                {
-                    battery_inst_->request();
-                    auto current = battery_inst_->readSoc();
-                    // if the soc changes too much suddenly, consider it as a read failure and retry in next loop
-                    if (soc_ == -1 || fabs(current - soc_) < 10)
-                    {
-                        soc_ = current;
-                    }
-                }
-                chargeRelayState();
-            }
-
             handleAutoCharge(soc_);
-            if (debug_print_state_)
-            {
-                switch (state_)
-                {
-                case whi_interfaces::msg::WhiBattery::STA_NORMAL:
-                    std::cout << "normal: " << std::dec << soc_ << std::endl;
-                    break;
-                case whi_interfaces::msg::WhiBattery::STA_PRE_STAGING:
-                    std::cout << "pre staging: " << std::dec << soc_ << std::endl;
-                    break;
-                case whi_interfaces::msg::WhiBattery::STA_DOCKING:
-                    std::cout << "docking: " << std::dec << soc_ << std::endl;
-                    break;
-                case whi_interfaces::msg::WhiBattery::STA_CHARGING:
-                    std::cout << "charging: " << std::dec << soc_ << std::endl;
-                    break;
-                case whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK:
-                    std::cout << "charging but good for task: " << std::dec << soc_ << std::endl;
-                    break;
-                case whi_interfaces::msg::WhiBattery::STA_FAILURE_RECOVERING:
-                    std::cout << "failure recovering: " << std::dec << soc_ << std::endl;
-                    break;
-                case whi_interfaces::msg::WhiBattery::STA_FAULT:
-                    std::cout << "fault: " << std::dec << soc_ << std::endl;
-                    break;
-                default:
-                    std::cout << "unexpected state " << state_ << ": " << std::dec << soc_ << std::endl;
-                    break;
-                }
-            }
         }
         else
         {
@@ -302,6 +272,37 @@ namespace whi_motion_interface
             if (failed_retry_.second < 0.0)
             {
                 failed_retry_.first = false;
+            }
+        }
+
+        if (debug_print_state_)
+        {
+            switch (state_)
+            {
+            case whi_interfaces::msg::WhiBattery::STA_NORMAL:
+                std::cout << "normal: " << std::dec << soc_ << std::endl;
+                break;
+            case whi_interfaces::msg::WhiBattery::STA_PRE_STAGING:
+                std::cout << "pre staging: " << std::dec << soc_ << std::endl;
+                break;
+            case whi_interfaces::msg::WhiBattery::STA_DOCKING:
+                std::cout << "docking: " << std::dec << soc_ << std::endl;
+                break;
+            case whi_interfaces::msg::WhiBattery::STA_CHARGING:
+                std::cout << "charging: " << std::dec << soc_ << std::endl;
+                break;
+            case whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK:
+                std::cout << "charging but good for task: " << std::dec << soc_ << std::endl;
+                break;
+            case whi_interfaces::msg::WhiBattery::STA_FAILURE_RECOVERING:
+                std::cout << "failure recovering: " << std::dec << soc_ << std::endl;
+                break;
+            case whi_interfaces::msg::WhiBattery::STA_FAULT:
+                std::cout << "fault: " << std::dec << soc_ << std::endl;
+                break;
+            default:
+                std::cout << "unexpected state " << state_ << ": " << std::dec << soc_ << std::endl;
+                break;
             }
         }
     }
@@ -324,39 +325,13 @@ namespace whi_motion_interface
                     {
                         setNavToPoseGoal(prestage_goal_);
                     }
-
-                    state_ = whi_interfaces::msg::WhiBattery::STA_PRE_STAGING;
-                    publishState(whi_interfaces::msg::WhiState::INFO, "state", "pre_staging");
-                }
-                else if (state_ == whi_interfaces::msg::WhiBattery::STA_PRE_STAGING)
-                {
-                    publishState(whi_interfaces::msg::WhiState::INFO, "state", "pre_staging");
                 }
                 else if (state_ == whi_interfaces::msg::WhiBattery::STA_DOCKING)
                 {
-#if 1 // temporary solution for unclear about the states from battery(ambiguous protocol)
-                    if ((node_handle_->now() - pre_time_).seconds() > 5.0 || charge_relay_)
-#else
-                    battery_inst_->request();
-                    auto batState = battery_inst_->readState();
-                    if (batState == whi_interfaces::msg::WhiBattery::STA_CHARGING)
-#endif
+                    if (isInDockingPose(in_dock_dist_) && charge_relay_)
                     {
                         state_ = whi_interfaces::msg::WhiBattery::STA_CHARGING;
-                        publishState(whi_interfaces::msg::WhiState::INFO, "state", "charging");
                     }
-                    else
-                    {
-                        publishState(whi_interfaces::msg::WhiState::INFO, "state", "docking");
-                    }
-                }
-                else if (state_ == whi_interfaces::msg::WhiBattery::STA_CHARGING)
-                {
-                    publishState(whi_interfaces::msg::WhiState::INFO, "state", "charging");
-                    whi_interfaces::msg::WhiIndicator indicatorMsg;
-                    indicatorMsg.name = "lamp";
-                    indicatorMsg.param = "charging";
-                    pub_indicator_state_->publish(indicatorMsg);
                 }
             }
             else if (Soc >= ready_thresh_ && Soc < full_thresh_)
@@ -367,20 +342,10 @@ namespace whi_motion_interface
                 }
                 else if (state_ == whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK)
                 {
-                    publishState(whi_interfaces::msg::WhiState::INFO, "state", "good_for_task");
-                    whi_interfaces::msg::WhiIndicator indicatorMsg;
-                    indicatorMsg.name = "lamp";
-                    indicatorMsg.param = "charging";
-                    pub_indicator_state_->publish(indicatorMsg);
-
                     if (!isInDockingPose(in_dock_dist_) && !charge_relay_)
                     {
                         state_ = whi_interfaces::msg::WhiBattery::STA_NORMAL;
                     }
-                }
-                else
-                {
-                    publishState(whi_interfaces::msg::WhiState::INFO, "state", "normal");
                 }
             }
             else if (Soc >= full_thresh_)
@@ -399,30 +364,17 @@ namespace whi_motion_interface
                         setBackupGoal();
                     }
                 }
-
-                state_ = whi_interfaces::msg::WhiBattery::STA_NORMAL;
-                publishState(whi_interfaces::msg::WhiState::INFO, "state", "normal");
-            }
-            else
-            {
-                if (state_ == whi_interfaces::msg::WhiBattery::STA_CHARGING)
-                {
-                    publishState(whi_interfaces::msg::WhiState::INFO, "state", "charging");
-                    whi_interfaces::msg::WhiIndicator indicatorMsg;
-                    indicatorMsg.name = "lamp";
-                    indicatorMsg.param = "charging";
-                    pub_indicator_state_->publish(indicatorMsg);
-                }
-                else
-                {
-                    publishState(whi_interfaces::msg::WhiState::INFO, "state", "normal");
-                }
             }
         }
-        else
+
+        publishState(state_);
+        if (state_ == whi_interfaces::msg::WhiBattery::STA_CHARGING ||
+            state_ == whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK)
         {
-            state_ = whi_interfaces::msg::WhiBattery::STA_NORMAL;
-            publishState(whi_interfaces::msg::WhiState::INFO, "state", "normal");
+            whi_interfaces::msg::WhiIndicator indicatorMsg;
+            indicatorMsg.name = "lamp";
+            indicatorMsg.param = "charging";
+            pub_indicator_state_->publish(indicatorMsg);
         }
     }
 
@@ -470,10 +422,15 @@ namespace whi_motion_interface
         auto goalHandle = GoalHandle.get();
         if (!goalHandle)
         {
+            // try later
+            setFailedRetry();
+
             RCLCPP_ERROR(node_handle_->get_logger(), "Goal was rejected by navigate_to_pose server");
         }
         else
         {
+            state_ = whi_interfaces::msg::WhiBattery::STA_PRE_STAGING;
+
             RCLCPP_INFO(node_handle_->get_logger(), "Goal accepted by navigate_to_pose server, waiting for result");
         }
     }
@@ -488,9 +445,6 @@ namespace whi_motion_interface
             if (state_ == whi_interfaces::msg::WhiBattery::STA_PRE_STAGING)
             {
                 state_ = whi_interfaces::msg::WhiBattery::STA_DOCKING;
-#if 1
-                pre_time_ = node_handle_->now();
-#endif
             }
             else if (state_ == whi_interfaces::msg::WhiBattery::STA_FAULT)
             {
@@ -573,27 +527,20 @@ namespace whi_motion_interface
     {
         if (Result.code == rclcpp_action::ResultCode::SUCCEEDED)
         {
-            if (state_ == whi_interfaces::msg::WhiBattery::STA_NORMAL ||
-                state_ == whi_interfaces::msg::WhiBattery::STA_FAULT)
+            state_ = whi_interfaces::msg::WhiBattery::STA_NORMAL;
+
+            if (buffer_goal_ != nullptr)
             {
-                if (buffer_goal_ != nullptr)
-                {
-                    // IMPORTANT: DO NOT SEND GOAL DIRECTLY IN ITS CALLBACK DONE,
-                    // otherwise it would cause state re-entry bug
-                    // using the eventqueue to send goal in separate thread
-                    queue_move_base_->produce(
-                        std::bind(&BatteryMonitor::setNavToPoseGoal, this, *buffer_goal_), "move_base");
-                }
+                // IMPORTANT: DO NOT SEND GOAL DIRECTLY IN ITS CALLBACK DONE,
+                // otherwise it would cause state re-entry bug
+                // using the eventqueue to send goal in separate thread
+                queue_move_base_->produce(
+                    std::bind(&BatteryMonitor::setNavToPoseGoal, this, *buffer_goal_), "move_base");
             }
         }
         else
         {
-            if (state_ == whi_interfaces::msg::WhiBattery::STA_NORMAL ||
-                state_ == whi_interfaces::msg::WhiBattery::STA_FAULT)
-            {
-                // set fault to keep charger safe
-                state_ = whi_interfaces::msg::WhiBattery::STA_FAULT;
-            }
+            state_ = whi_interfaces::msg::WhiBattery::STA_FAULT;
         }
     }
 
@@ -623,6 +570,46 @@ namespace whi_motion_interface
     {
         failed_retry_.first = true;
         failed_retry_.second = failed_retry_delay_;
+    }
+
+    void BatteryMonitor::publishState(int State)
+    {
+        std::string stateStr;
+        switch (State)
+        {
+        case whi_interfaces::msg::WhiBattery::STA_NORMAL:
+            stateStr.assign("normal");
+            break;
+        case whi_interfaces::msg::WhiBattery::STA_NEED_CHARGING:
+            stateStr.assign("need_charging");
+            break;
+        case whi_interfaces::msg::WhiBattery::STA_PRE_STAGING:
+            stateStr.assign("pre_staging");
+            break;
+        case whi_interfaces::msg::WhiBattery::STA_DOCKING:
+            stateStr.assign("docking");
+            break;
+        case whi_interfaces::msg::WhiBattery::STA_CHARGING:
+            stateStr.assign("charging");
+            break;
+        case whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK:
+            stateStr.assign("charging_good_for_task");
+            break;
+        case whi_interfaces::msg::WhiBattery::STA_FULL:
+            stateStr.assign("full");
+            break;
+        case whi_interfaces::msg::WhiBattery::STA_FAILURE_RECOVERING:
+            stateStr.assign("recovering");
+            break;
+        case whi_interfaces::msg::WhiBattery::STA_FAULT:
+            stateStr.assign("fault");
+            break;
+        default:
+            stateStr.assign("undefined_state");
+            break;
+        }
+
+        publishState(whi_interfaces::msg::WhiState::INFO, "state", stateStr);
     }
 
 	void BatteryMonitor::publishState(int Level, const std::string& Key, const std::string& Value,

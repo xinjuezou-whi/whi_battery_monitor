@@ -3,7 +3,7 @@ whi_battery_monitor:
     frequency: 5.0  # hz
     publish_frequency: 0.5  # hz
     frame_id: battery
-    charge_thresh: 20
+    charge_thresh: 30
     ready_thresh: 80
     full_thresh: 100
     auto_charge:
@@ -16,7 +16,7 @@ whi_battery_monitor:
         dist: 1.0
         velocity: 0.15
         time_allowance: 10.0
-      failed_retry_delay: 10.0  # second
+      failed_retry_delay: 5.0  # second
       io_service: modbus_io_request
       io_addr: 17
       indicator_topic: lamp_request
