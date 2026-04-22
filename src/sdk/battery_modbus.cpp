@@ -54,10 +54,20 @@ static uint16_t crc16(const uint8_t* Data, size_t Length)
 	return crc;
 }
 
-BatteryModbus::BatteryModbus(std::shared_ptr<rclcpp::Node>& NodeHandle, 
-	const std::string& BusAddr, uint32_t DeviceAddr, int Baudrate, std::string Module/* = "unknown"*/)
+BatteryModbus::BatteryModbus(std::shared_ptr<rclcpp::Node>& NodeHandle,
+	uint32_t DeviceAddr,const std::string& Service,
+	const std::string& Module/* = "unknown"*/)
 	: BetteryBase(NodeHandle), module_(Module)
-	, device_addr_(DeviceAddr), baudrate_(Baudrate)
+	, stand_alone_(false), device_addr_(DeviceAddr)
+{
+	modbus_client_ = node_handle_->create_client<whi_interfaces::srv::WhiSrvModBus>(Service);
+}
+
+BatteryModbus::BatteryModbus(std::shared_ptr<rclcpp::Node>& NodeHandle, 
+	const std::string& BusAddr, uint32_t DeviceAddr, int Baudrate,
+	const std::string& Module/* = "unknown"*/)
+	: BetteryBase(NodeHandle), module_(Module)
+	, stand_alone_(true), device_addr_(DeviceAddr), baudrate_(Baudrate)
 {
 	// serial
 	try
@@ -80,9 +90,9 @@ BatteryModbus::~BatteryModbus()
 
 void BatteryModbus::request()
 {
-	try
+	if (serial_inst_)
 	{
-		if (serial_inst_)
+		try
 		{
 			if (protocol_ && protocol_->static_commands_map_)
 			{
@@ -107,12 +117,12 @@ void BatteryModbus::request()
 						data.push_back(crc);
 						data.push_back(uint8_t(crc >> 8));
 #ifdef DEBUG
-						std::cout << "write ";
-						for (const auto& it : data)
-						{
-							std::cout << int(it) << ",";
-						}
-						std::cout << std::endl;
+	std::cout << "write ";
+	for (const auto& it : data)
+	{
+		std::cout << std::dec << int(it) << ",";
+	}
+	std::cout << std::endl;
 #endif
 						serial_inst_->write(data.data(), data.size());
 						usleep(param.second.delay_);
@@ -132,13 +142,13 @@ void BatteryModbus::request()
 					size_t readNum = serial_inst_->read(rbuff, count);
 					for (const auto& param : *(protocol_->feedbacks_map_))
 					{
-#ifdef DEBUG
-						std::cout << "read " << readNum << std::endl;
-						for (int i = 0; i < readNum; ++i)
-						{
-							std::cout << int(rbuff[i]) << ",";
-						}
-						std::cout << std::endl;
+#ifndef DEBUG
+	std::cout << "read " << readNum << std::endl;
+	for (int i = 0; i < readNum; ++i)
+	{
+		std::cout << std::hex << int(rbuff[i]) << ",";
+	}
+	std::cout << std::endl;
 #endif
 						uint8_t addr = param.second.is_absolute_base_ ?
 							uint8_t(param.second.base_addr_) : uint8_t(device_addr_ + param.second.base_addr_);
@@ -152,6 +162,9 @@ void BatteryModbus::request()
 									value |= int8_t(rbuff[byte.index_] << byte.shift_.bits_);
 								}
 							}
+							{
+								std::unique_lock lk(soc_mtx_);
+							}
 							params_.params_map_[param.first] = value;
 
 							publish(&params_);
@@ -160,17 +173,88 @@ void BatteryModbus::request()
 				}
 			}
 		}
+		catch (const serial::IOException& e) 
+		{
+			RCLCPP_FATAL_STREAM(node_handle_->get_logger(), "\033[1;31" << "battery IO Exception: " <<
+				e.what() << "\033[0m");
+		}
+		catch (const serial::SerialException& e) 
+		{
+			RCLCPP_FATAL_STREAM(node_handle_->get_logger(), "\033[1;31" << "battery Serial Exception: " <<
+				e.what() << "\033[0m");
+		}
+	}
+	else
+	{
+        if (modbus_client_)
+        {
+			if (protocol_ && protocol_->static_commands_map_)
+			{
+				auto request = std::make_shared<whi_interfaces::srv::WhiSrvModBus::Request>();
 
-	}
-	catch (const serial::IOException& e) 
-	{
-		std::cerr << "battery IO Exception: " << e.what() << std::endl;
-		printf("+++++++++++++++++battery IO Exception . %s \n", e.what() );
-	}
-	catch (const serial::SerialException& e) 
-	{
-		std::cerr << "battery Serial Exception: " << e.what() << std::endl;
-		printf("+++++++++++++++++battery Serial Exception. %s \n", e.what() );
+				for (const auto& param : *(protocol_->static_commands_map_))
+				{
+					request->instance.device = param.second.data_[0];
+					request->instance.func = param.second.data_[1];
+
+					if (param.second.variables_map_.empty())
+					{
+						request->instance.data = std::vector<uint8_t>(param.second.data_.begin() + 2, param.second.data_.end());
+					}
+					else
+					{
+						std::vector<uint8_t> data = param.second.data_;
+						for (const auto& variable : param.second.variables_map_)
+						{
+							if (variable.first == "device_addr")
+							{
+								data[variable.second] = device_addr_;
+							}
+						}
+
+						request->instance.crc_size = 0;
+						request->instance.data = std::vector<uint8_t>(data.begin() + 2, data.end());
+					}
+
+					modbus_client_->async_send_request(
+						request,
+						[this, request](rclcpp::Client<whi_interfaces::srv::WhiSrvModBus>::SharedFuture future)
+						{
+							if (future.get()->result)
+							{
+								for (const auto& param : *(protocol_->feedbacks_map_))
+								{
+									int value = 0;
+									for (const auto& byte : param.second.bytes_)
+									{
+										if (byte.index_ < future.get()->data.size())
+										{
+											value |= int8_t(future.get()->data[byte.index_] << byte.shift_.bits_);
+										}
+									}
+
+									{
+										std::unique_lock lk(soc_mtx_);
+									}
+									params_.params_map_[param.first] = value;
+
+									publish(&params_);
+								}
+							}
+							else
+							{
+								RCLCPP_ERROR(node_handle_->get_logger(), "ModBUS service failed");
+							}
+						});
+
+					usleep(param.second.delay_);
+				}
+			}
+        }
+        else
+        {
+            RCLCPP_ERROR(node_handle_->get_logger(), "modbus service is not initialized");
+        }
 	}
 }
 
@@ -209,11 +293,8 @@ void BatteryModbus::publish(void* Data)
 
 void BatteryModbus::parseProtocol(const std::string& ProtocolConfig)
 {
-	if (serial_inst_)
-	{
-		protocol_ = std::make_unique<Protocol>();
-		protocol_->parseProtocol(ProtocolConfig);
-	}
+	protocol_ = std::make_unique<Protocol>();
+	protocol_->parseProtocol(ProtocolConfig);
 }
 
 int16_t BatteryModbus::readSoc()

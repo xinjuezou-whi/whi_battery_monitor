@@ -22,6 +22,7 @@ Changelog:
 #pragma once
 #include "battery_base.h"
 #include <whi_motion_hw_interface/protocol_def.h>
+#include <whi_interfaces/srv/whi_srv_mod_bus.hpp>
 
 #include <serial/serial.h>
 
@@ -32,7 +33,9 @@ class BatteryModbus : public BetteryBase
 public:
 	BatteryModbus() = delete;
 	BatteryModbus(std::shared_ptr<rclcpp::Node>& NodeHandle,
-		const std::string& BusAddr, uint32_t DeviceAddr, int Baudrate, std::string Module = "unknown");
+		uint32_t DeviceAddr, const std::string& Service, const std::string& Module = "unknown");
+	BatteryModbus(std::shared_ptr<rclcpp::Node>& NodeHandle,
+		const std::string& BusAddr, uint32_t DeviceAddr, int Baudrate, const std::string& Module = "unknown");
 	~BatteryModbus() override;
 
 public:
@@ -45,10 +48,12 @@ public:
 	int16_t readState() override;
 
 protected:
+	bool stand_alone_{ false };
 	std::string module_;
 	uint32_t device_addr_{ 0x01 };
 	int baudrate_{ 9600 };
 	std::unique_ptr<serial::Serial> serial_inst_{ nullptr };
+	rclcpp::Client<whi_interfaces::srv::WhiSrvModBus>::SharedPtr modbus_client_{ nullptr };
 	std::unique_ptr<Protocol> protocol_{ nullptr };
 	OperatingParams params_;
 };

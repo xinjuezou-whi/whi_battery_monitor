@@ -82,21 +82,30 @@ namespace whi_motion_interface
         }
         else if (hardwareStr == hardware[MODBUS])
         {
-            std::string busAddr;
-            int deviceAddr = 0;
-            int baudrate = 9600;
-            std::string protocolConfig;
-            node_handle_->declare_parameter("modbus.bus_addr", "ttyUSB0");
-            node_handle_->declare_parameter("modbus.device_addr", 0);
-            node_handle_->declare_parameter("modbus.baudrate", 9600);
             node_handle_->declare_parameter("modbus.protocol_config", std::string());
-            
-            busAddr = node_handle_->get_parameter("modbus.bus_addr").as_string();
-            deviceAddr = node_handle_->get_parameter("modbus.device_addr").as_int();
-            baudrate = node_handle_->get_parameter("modbus.baudrate").as_int();
-            protocolConfig = node_handle_->get_parameter("modbus.protocol_config").as_string();
+            node_handle_->declare_parameter("modbus.modbus_instance", std::string("stand_alone"));
+            node_handle_->declare_parameter("modbus.device_addr", 0);
 
-            battery_inst_ = std::make_unique<BatteryModbus>(node_handle_, busAddr, deviceAddr, baudrate);
+            std::string protocolConfig = node_handle_->get_parameter("modbus.protocol_config").as_string();
+            std::string modbusInstance = node_handle_->get_parameter("modbus.modbus_instance").as_string();
+            int deviceAddr = node_handle_->get_parameter("modbus.device_addr").as_int();
+
+            if (modbusInstance == "stand_alone")
+            {
+                node_handle_->declare_parameter("modbus.stand_alone.bus_addr", "ttyUSB0");
+                node_handle_->declare_parameter("modbus.stand_alone.baudrate", 9600);
+                std::string busAddr = node_handle_->get_parameter("modbus.stand_alone.bus_addr").as_string();
+                int baudrate = node_handle_->get_parameter("modbus.stand_alone.baudrate").as_int();
+
+                battery_inst_ = std::make_unique<BatteryModbus>(node_handle_, busAddr, deviceAddr, baudrate);
+            }
+            else
+            {
+                node_handle_->declare_parameter("modbus.server_depend.modbus_service", "modbus_request");
+                std::string service = node_handle_->get_parameter("modbus.server_depend.modbus_service").as_string();
+                battery_inst_ = std::make_unique<BatteryModbus>(node_handle_, deviceAddr, service);
+            }
+
             battery_inst_->parseProtocol(protocolConfig);
             battery_inst_->setChargeThresh((uint16_t)(charge_thresh_), (uint16_t)(ready_thresh_),
                 (uint16_t)(full_thresh_));
@@ -204,27 +213,27 @@ namespace whi_motion_interface
 
         if (debug_simulate_charge_)
         {
+            soc_ = 100;
             sub_eng_ = node_handle_->create_subscription<whi_interfaces::msg::WhiEng>(
                 "debug_auto_charge", 1,
                 std::bind(&BatteryMonitor::subCallbackEngMsg, this, std::placeholders::_1));
         }
-
-        if (debug_simulate_charge_)
-        {
-            soc_ = 100;
-        }
         else
         {
-            battery_inst_->request();
-            soc_ = battery_inst_->readSoc();
+            soc_ = -1;
         }
 
+        node_handle_->declare_parameter("publish_frequency", 0.5);
+        double publishFrequency = node_handle_->get_parameter("publish_frequency").as_double();
+        publish_duration_ = 1.0 / publishFrequency;
+
         // spinner
-        node_handle_->declare_parameter("loop_hz", 10.0);
-        loop_hz_ = node_handle_->get_parameter("loop_hz").as_double();
-        auto updateFreq = std::chrono::milliseconds(static_cast<int>(1000.0 / loop_hz_));
+        node_handle_->declare_parameter("frequency", 10.0);
+        double frequency = node_handle_->get_parameter("frequency").as_double();
+        auto period = std::chrono::duration<double>(1.0 / frequency);
         non_realtime_loop_ = node_handle_->create_wall_timer(
-            updateFreq, std::bind(&BatteryMonitor::update, this));
+            std::chrono::duration_cast<std::chrono::milliseconds>(period),
+            std::bind(&BatteryMonitor::update, this));
     }
 
     void BatteryMonitor::update()
@@ -237,7 +246,7 @@ namespace whi_motion_interface
         if (!failed_retry_.first)
         {
             static rclcpp::Time lastReadTime = node_handle_->now();
-            if ((currentTime - lastReadTime).seconds() > 2.0)
+            if ((currentTime - lastReadTime).seconds() > publish_duration_)
             {
                 lastReadTime = currentTime;
 
@@ -245,9 +254,13 @@ namespace whi_motion_interface
                 {
                     battery_inst_->request();
                     auto current = battery_inst_->readSoc();
-                    soc_ = fabs(current - soc_) < 15 ? current : soc_; // if the soc changes too much suddenly, consider it as a read failure and retry in next loop
+                    // if the soc changes too much suddenly, consider it as a read failure and retry in next loop
+                    if (soc_ == -1 || fabs(current - soc_) < 10)
+                    {
+                        soc_ = current;
+                    }
                 }
-                // chargeRelayState();
+                chargeRelayState();
             }
 
             handleAutoCharge(soc_);
@@ -256,28 +269,28 @@ namespace whi_motion_interface
                 switch (state_)
                 {
                 case whi_interfaces::msg::WhiBattery::STA_NORMAL:
-                    std::cout << "normal: " << soc_ << std::endl;
+                    std::cout << "normal: " << std::dec << soc_ << std::endl;
                     break;
                 case whi_interfaces::msg::WhiBattery::STA_PRE_STAGING:
-                    std::cout << "pre staging: " << soc_ << std::endl;
+                    std::cout << "pre staging: " << std::dec << soc_ << std::endl;
                     break;
                 case whi_interfaces::msg::WhiBattery::STA_DOCKING:
-                    std::cout << "docking: " << soc_ << std::endl;
+                    std::cout << "docking: " << std::dec << soc_ << std::endl;
                     break;
                 case whi_interfaces::msg::WhiBattery::STA_CHARGING:
-                    std::cout << "charging: " << soc_ << std::endl;
+                    std::cout << "charging: " << std::dec << soc_ << std::endl;
                     break;
                 case whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK:
-                    std::cout << "charging but good for task: " << soc_ << std::endl;
+                    std::cout << "charging but good for task: " << std::dec << soc_ << std::endl;
                     break;
                 case whi_interfaces::msg::WhiBattery::STA_FAILURE_RECOVERING:
-                    std::cout << "failure recovering: " << soc_ << std::endl;
+                    std::cout << "failure recovering: " << std::dec << soc_ << std::endl;
                     break;
                 case whi_interfaces::msg::WhiBattery::STA_FAULT:
-                    std::cout << "fault: " << soc_ << std::endl;
+                    std::cout << "fault: " << std::dec << soc_ << std::endl;
                     break;
                 default:
-                    std::cout << "unexpected state " << state_ << ": " << soc_ << std::endl;
+                    std::cout << "unexpected state " << state_ << ": " << std::dec << soc_ << std::endl;
                     break;
                 }
             }
@@ -352,18 +365,23 @@ namespace whi_motion_interface
                 {
                     state_ = whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK;
                 }
-
-                if (state_ == whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK)
+                else if (state_ == whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK)
                 {
-                    if (!isInDockingPose(in_dock_dist_))
+                    publishState(whi_interfaces::msg::WhiState::INFO, "state", "good_for_task");
+                    whi_interfaces::msg::WhiIndicator indicatorMsg;
+                    indicatorMsg.name = "lamp";
+                    indicatorMsg.param = "charging";
+                    pub_indicator_state_->publish(indicatorMsg);
+
+                    if (!isInDockingPose(in_dock_dist_) && !charge_relay_)
                     {
                         state_ = whi_interfaces::msg::WhiBattery::STA_NORMAL;
                     }
                 }
-
-                auto msg = state_ == whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK ?
-                    "good_for_task" : "normal";
-                publishState(whi_interfaces::msg::WhiState::INFO, "state", msg);
+                else
+                {
+                    publishState(whi_interfaces::msg::WhiState::INFO, "state", "normal");
+                }
             }
             else if (Soc >= full_thresh_)
             {
@@ -390,6 +408,10 @@ namespace whi_motion_interface
                 if (state_ == whi_interfaces::msg::WhiBattery::STA_CHARGING)
                 {
                     publishState(whi_interfaces::msg::WhiState::INFO, "state", "charging");
+                    whi_interfaces::msg::WhiIndicator indicatorMsg;
+                    indicatorMsg.name = "lamp";
+                    indicatorMsg.param = "charging";
+                    pub_indicator_state_->publish(indicatorMsg);
                 }
                 else
                 {
@@ -653,7 +675,7 @@ namespace whi_motion_interface
                     }
                     else
                     {
-                        RCLCPP_ERROR(node_handle_->get_logger(), "IO service failed");
+                        RCLCPP_ERROR(node_handle_->get_logger(), "Write IO service failed");
                     }
                 });
         }
@@ -682,7 +704,7 @@ namespace whi_motion_interface
                     }
                     else
                     {
-                        RCLCPP_ERROR(node_handle_->get_logger(), "IO service failed");
+                        RCLCPP_ERROR(node_handle_->get_logger(), "Read IO service failed");
                     }
                 });
         }

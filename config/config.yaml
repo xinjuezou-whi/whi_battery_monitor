@@ -1,6 +1,7 @@
 whi_battery_monitor:
   ros__parameters:
-    loop_hz: 5.0  # hz
+    frequency: 5.0  # hz
+    publish_frequency: 0.5  # hz
     frame_id: battery
     charge_thresh: 20
     ready_thresh: 80
@@ -30,9 +31,13 @@ whi_battery_monitor:
       device_addr: 0x101
     modbus:
       protocol_config: /home/nvidia/ros2_ws/src/whi_battery_monitor/config/modbus_protocol.yaml
-      bus_addr: /dev/ttyUART_485_1
       device_addr: 0x01
-      baudrate: 115200
+      modbus_instance: server_depend
+      server_depend:
+        modbus_service: modbus_request
+      stand_alone:
+        bus_addr: /dev/ttyUART_485_1
+        baudrate: 115200
     debug:
       simulate_charge: false
       print_state: true

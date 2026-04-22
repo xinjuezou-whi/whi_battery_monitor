@@ -82,7 +82,7 @@ namespace whi_motion_interface
         std::shared_ptr<rclcpp::Node> node_handle_{ nullptr };
         rclcpp::TimerBase::SharedPtr non_realtime_loop_{ nullptr };
         rclcpp::Duration elapsed_time_{ 0, 0 };
-        double loop_hz_{ 10.0 };
+        double publish_duration_{ 2.0 };
         std::unique_ptr<BetteryBase> battery_inst_{ nullptr };
         int state_{ whi_interfaces::msg::WhiBattery::STA_NORMAL };
         bool auto_charge_active_{ true };
