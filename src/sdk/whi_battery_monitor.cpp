@@ -663,7 +663,7 @@ namespace whi_motion_interface
                     if (future.get()->result)
                     {
                         charge_relay_ = request->io.level ? true : false;
-                        RCLCPP_INFO(node_handle_->get_logger(), "IO service returned level: %d", future.get()->level);
+                        // RCLCPP_INFO(node_handle_->get_logger(), "IO service returned level: %d", future.get()->level);
                     }
                     else
                     {
