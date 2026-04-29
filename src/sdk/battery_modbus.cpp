@@ -142,7 +142,7 @@ void BatteryModbus::request()
 					size_t readNum = serial_inst_->read(rbuff, count);
 					for (const auto& param : *(protocol_->feedbacks_map_))
 					{
-#ifndef DEBUG
+#ifdef DEBUG
 	std::cout << "read " << readNum << std::endl;
 	for (int i = 0; i < readNum; ++i)
 	{
