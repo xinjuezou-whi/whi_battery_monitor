@@ -260,7 +260,10 @@ namespace whi_motion_interface
                     soc_ = current;
                 }
             }
-            chargeRelayState();
+            if (auto_charge_active_)
+            {
+                chargeRelayState();
+            }
         }
 
         if (!failed_retry_.first)
