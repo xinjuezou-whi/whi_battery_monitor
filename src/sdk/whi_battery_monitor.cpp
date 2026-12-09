@@ -186,13 +186,13 @@ namespace whi_motion_interface
             service_state_ = node_handle_->create_service<whi_interfaces::srv::WhiSrvBatteryState>("battery_state", 
                 std::bind(&BatteryMonitor::onServiceState, this, std::placeholders::_1, std::placeholders::_2));
             
-            node_handle_->declare_parameter("auto_charge.io_service", "modbus_io_request`");
+            node_handle_->declare_parameter("auto_charge.io_service", "modbus_io_request");
             auto ioService = node_handle_->get_parameter("auto_charge.io_service").as_string();
             node_handle_->declare_parameter("auto_charge.io_addr", 17);
             io_addr_ = node_handle_->get_parameter("auto_charge.io_addr").as_int();
             io_client_ = node_handle_->create_client<whi_interfaces::srv::WhiSrvIo>(ioService);
 
-            node_handle_->declare_parameter("auto_charge.indicator_topic", "lamp_request`");
+            node_handle_->declare_parameter("auto_charge.indicator_topic", "lamp_request");
             auto indicatorTopic = node_handle_->get_parameter("auto_charge.indicator_topic").as_string();
 			pub_indicator_state_ = node_handle_->create_publisher<whi_interfaces::msg::WhiIndicator>(indicatorTopic, 10);
 
