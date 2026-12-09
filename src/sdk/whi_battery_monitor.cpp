@@ -437,7 +437,10 @@ namespace whi_motion_interface
         }
         else
         {
-            state_ = whi_interfaces::msg::WhiBattery::STA_PRE_STAGING;
+            if (Soc <= charge_thresh_)
+            {
+                state_ = whi_interfaces::msg::WhiBattery::STA_PRE_STAGING;
+            }
 
             RCLCPP_INFO(node_handle_->get_logger(), "Goal accepted by navigate_to_pose server, waiting for result");
         }
