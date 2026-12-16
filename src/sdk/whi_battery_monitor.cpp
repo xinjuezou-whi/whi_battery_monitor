@@ -437,7 +437,7 @@ namespace whi_motion_interface
         }
         else
         {
-            if (Soc <= charge_thresh_)
+            if (soc_ <= charge_thresh_)
             {
                 state_ = whi_interfaces::msg::WhiBattery::STA_PRE_STAGING;
             }
