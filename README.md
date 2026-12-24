@@ -17,7 +17,8 @@ whi_battery_monitor poolings the SOC, then initiates the charging action if the 
 ![charging_logic drawio](https://user-images.githubusercontent.com/72239958/236809950-7b5df339-c17e-4b9d-bdc8-28784ced8c7b.png)
 
 ## State transfer
-![charging_logic-Page-4 drawio](https://github.com/xinjuezou-whi/whi_battery_monitor/assets/72239958/93868feb-b305-4189-8e1e-1bc334a4434c)
+<img width="1000" height="591" alt="state_machine drawio" src="https://github.com/user-attachments/assets/8a65476e-fe8e-4812-9cd6-43e2b55f65fe" />
+
 
 ## Debugging the process logic
 Define the macro "DEBUG_INTERACTION" in file "whi_battery_monitor.h" and re-compile
