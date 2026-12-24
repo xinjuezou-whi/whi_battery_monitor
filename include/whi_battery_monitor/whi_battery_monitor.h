@@ -78,6 +78,7 @@ namespace whi_motion_interface
         void chargeRelayState();
         void callbackDockPose(const geometry_msgs::msg::PoseStamped::SharedPtr Msg);
         bool isInDockingPose(double Tolerance = 0.2);
+        void stateUpdate(int State);
 
     protected:
         std::shared_ptr<rclcpp::Node> node_handle_{ nullptr };

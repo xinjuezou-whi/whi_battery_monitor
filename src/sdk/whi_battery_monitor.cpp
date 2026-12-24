@@ -335,7 +335,7 @@ namespace whi_motion_interface
                 {
                     if (isInDockingPose(in_dock_dist_) && charge_relay_)
                     {
-                        state_ = whi_interfaces::msg::WhiBattery::STA_CHARGING;
+                        stateUpdate(whi_interfaces::msg::WhiBattery::STA_CHARGING);
                     }
                 }
             }
@@ -343,13 +343,13 @@ namespace whi_motion_interface
             {
                 if (state_ == whi_interfaces::msg::WhiBattery::STA_CHARGING)
                 {
-                    state_ = whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK;
+                    stateUpdate(whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK);
                 }
                 else if (state_ == whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK)
                 {
                     if (!isInDockingPose(in_dock_dist_) && !charge_relay_)
                     {
-                        state_ = whi_interfaces::msg::WhiBattery::STA_NORMAL;
+                        stateUpdate(whi_interfaces::msg::WhiBattery::STA_NORMAL);
                     }
                 }
             }
@@ -439,7 +439,8 @@ namespace whi_motion_interface
         {
             if (soc_ <= charge_thresh_)
             {
-                state_ = whi_interfaces::msg::WhiBattery::STA_PRE_STAGING;
+                // initiate the state of state machine
+                stateUpdate(whi_interfaces::msg::WhiBattery::STA_PRE_STAGING);
             }
 
             RCLCPP_INFO(node_handle_->get_logger(), "Goal accepted by navigate_to_pose server, waiting for result");
@@ -455,7 +456,7 @@ namespace whi_motion_interface
         {
             if (state_ == whi_interfaces::msg::WhiBattery::STA_PRE_STAGING)
             {
-                state_ = whi_interfaces::msg::WhiBattery::STA_DOCKING;
+                stateUpdate(whi_interfaces::msg::WhiBattery::STA_DOCKING);
             }
             else if (state_ == whi_interfaces::msg::WhiBattery::STA_FAULT)
             {
@@ -469,7 +470,7 @@ namespace whi_motion_interface
             {
                 // try later
                 setFailedRetry();
-                state_ = whi_interfaces::msg::WhiBattery::STA_FAILURE_RECOVERING;
+                stateUpdate(whi_interfaces::msg::WhiBattery::STA_FAILURE_RECOVERING);
             }
             else if (state_ == whi_interfaces::msg::WhiBattery::STA_FAULT)
             {
@@ -538,7 +539,7 @@ namespace whi_motion_interface
     {
         if (Result.code == rclcpp_action::ResultCode::SUCCEEDED)
         {
-            state_ = whi_interfaces::msg::WhiBattery::STA_NORMAL;
+            stateUpdate(whi_interfaces::msg::WhiBattery::STA_NORMAL);
 
             if (buffer_goal_ != nullptr)
             {
@@ -551,7 +552,7 @@ namespace whi_motion_interface
         }
         else
         {
-            state_ = whi_interfaces::msg::WhiBattery::STA_FAULT;
+            stateUpdate(whi_interfaces::msg::WhiBattery::STA_FAULT);
         }
     }
 
@@ -716,9 +717,9 @@ namespace whi_motion_interface
     {
         // get transform from dock pose to global frame
         geometry_msgs::msg::TransformStamped transform = tf_->lookupTransform(
-            global_frame_,                 // target frame
-            Msg->header.frame_id,    // source frame
-            tf2::TimePointZero             // latest available
+            global_frame_,         // target frame
+            Msg->header.frame_id,  // source frame
+            tf2::TimePointZero     // latest available
         );
         tf2::doTransform(*Msg, dock_pose_in_global_, transform);
     }
@@ -735,6 +736,11 @@ namespace whi_motion_interface
         auto dist = nav2_util::geometry_utils::euclidean_distance(dock_pose_in_global_, currentPose);
 
         return dist < Tolerance;
+    }
+
+    void BatteryMonitor::stateUpdate(int State)
+    {
+        state_ = State;
     }
 
     void BatteryMonitor::subCallbackEngMsg(const whi_interfaces::msg::WhiEng::SharedPtr Msg)
