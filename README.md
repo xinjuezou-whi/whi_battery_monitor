@@ -13,7 +13,7 @@ git clone https://github.com/xinjuezou-whi/whi_move_base.git
 
 ## Auto charging logic sequence
 whi_battery_monitor polls the SOC, then initiates the charging action if the charge-needed threshold is reached.
-<img width="1000" height="591" alt="state_machine drawio" src="https://github.com/user-attachments/assets/8a65476e-fe8e-4812-9cd6-43e2b55f65fe" />
+<img width="1000" height="621" alt="auto_charge_state_machine drawio" src="https://github.com/user-attachments/assets/5435e4bf-af45-41e1-9355-78ba50f89e1f" />
 
 
 ## Debugging the process logic
