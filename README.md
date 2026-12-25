@@ -3,12 +3,11 @@ Acquires battery info like SOC (State Of Charge) and publishes a message "whi_in
 
 ## Dependency
 ```
-sudo apt install ros-foxy-control-msgs
+sudo apt install ros-$ROS_DISTRO-control-msgs
 ```
 
 ```
 git clone https://github.com/xinjuezou-whi/whi_interfaces.git
-git clone https://github.com/xinjuezou-whi/whi_move_base.git
 ```
 
 ## Auto charging logic sequence
