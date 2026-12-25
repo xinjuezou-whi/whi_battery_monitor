@@ -76,6 +76,8 @@ namespace whi_motion_interface
             std::shared_ptr<whi_interfaces::srv::WhiSrvBatteryState::Response> Response);
         void onServiceForcedDocking(const std::shared_ptr<std_srvs::srv::Trigger::Request> Request,
             std::shared_ptr<std_srvs::srv::Trigger::Response> Response);
+        void onServiceForcedUndocking(const std::shared_ptr<std_srvs::srv::Trigger::Request> Request,
+            std::shared_ptr<std_srvs::srv::Trigger::Response> Response);
         void activateCharge(bool Activate);
         void chargeRelayState();
         void callbackDockPose(const geometry_msgs::msg::PoseStamped::SharedPtr Msg);
@@ -111,6 +113,7 @@ namespace whi_motion_interface
         std::atomic_bool terminated_{ false };
         rclcpp::Service<whi_interfaces::srv::WhiSrvBatteryState>::SharedPtr service_state_{ nullptr};
         rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr service_forced_docking_{ nullptr };
+        rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr service_forced_undocking_{ nullptr };
         rclcpp::Client<whi_interfaces::srv::WhiSrvIo>::SharedPtr io_client_{ nullptr };
         int io_addr_{ 0 };
         bool charge_relay_{ false };

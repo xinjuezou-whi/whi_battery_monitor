@@ -189,6 +189,8 @@ namespace whi_motion_interface
                 std::bind(&BatteryMonitor::onServiceState, this, std::placeholders::_1, std::placeholders::_2));
             service_forced_docking_ = node_handle_->create_service<std_srvs::srv::Trigger>("forced_docking",
                 std::bind(&BatteryMonitor::onServiceForcedDocking, this, std::placeholders::_1, std::placeholders::_2));
+            service_forced_undocking_ = node_handle_->create_service<std_srvs::srv::Trigger>("forced_undocking",
+                std::bind(&BatteryMonitor::onServiceForcedUndocking, this, std::placeholders::_1, std::placeholders::_2));
 
             node_handle_->declare_parameter("auto_charge.io_service", "modbus_io_request");
             auto ioService = node_handle_->get_parameter("auto_charge.io_service").as_string();
@@ -684,6 +686,31 @@ namespace whi_motion_interface
             {
                 Response->success = false;
                 Response->message = "robot is not in a state that allows forced docking";
+            }
+        }
+        else
+        {
+            Response->success = false;
+            Response->message = "auto charge is not active";
+        }
+    }
+
+    void BatteryMonitor::onServiceForcedUndocking(const std::shared_ptr<std_srvs::srv::Trigger::Request> Request,
+        std::shared_ptr<std_srvs::srv::Trigger::Response> Response)
+    {
+        if (auto_charge_active_)
+        {
+            if (state_ == whi_interfaces::msg::WhiBattery::STA_CHARGING ||
+                state_ == whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK)
+            {
+                activateCharge(false);
+                Response->success = setBackupGoal();
+                Response->message = Response->success ? "forced undocking initiated" : "failed to initiate forced undocking";
+            }
+            else
+            {
+                Response->success = false;
+                Response->message = "robot is not in a state that allows forced undocking";
             }
         }
         else
