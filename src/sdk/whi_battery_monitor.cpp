@@ -179,13 +179,17 @@ namespace whi_motion_interface
             node_handle_->declare_parameter("auto_charge.backup.time_allowance", 10.0);
             backup_time_allowance_ = node_handle_->get_parameter("auto_charge.backup.time_allowance").as_double();
 
+            // clients
             nav_client_ = rclcpp_action::create_client<nav2_msgs::action::NavigateToPose>(
                 node_handle_, "navigate_to_pose");
             backup_client_ = rclcpp_action::create_client<nav2_msgs::action::BackUp>(
                 node_handle_, "backup");
+            // services
             service_state_ = node_handle_->create_service<whi_interfaces::srv::WhiSrvBatteryState>("battery_state", 
                 std::bind(&BatteryMonitor::onServiceState, this, std::placeholders::_1, std::placeholders::_2));
-            
+            service_forced_docking_ = node_handle_->create_service<std_srvs::srv::Trigger>("forced_docking",
+                std::bind(&BatteryMonitor::onServiceForcedDocking, this, std::placeholders::_1, std::placeholders::_2));
+
             node_handle_->declare_parameter("auto_charge.io_service", "modbus_io_request");
             auto ioService = node_handle_->get_parameter("auto_charge.io_service").as_string();
             node_handle_->declare_parameter("auto_charge.io_addr", 17);
@@ -316,7 +320,10 @@ namespace whi_motion_interface
     {
         if (auto_charge_active_)
         {
-            if (Soc > 0 && Soc <= charge_thresh_)
+            {
+                const std::lock_guard<std::mutex> lock(mtx_);
+            }
+            if ((Soc > 0 && Soc <= charge_thresh_) || forced_docking_)
             {
                 if (state_ == whi_interfaces::msg::WhiBattery::STA_NORMAL ||
                     state_ == whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK ||
@@ -336,6 +343,7 @@ namespace whi_motion_interface
                     if (isInDockingPose(in_dock_dist_) && charge_relay_)
                     {
                         stateUpdate(whi_interfaces::msg::WhiBattery::STA_CHARGING);
+                        forced_docking_ = false;
                     }
                 }
             }
@@ -437,8 +445,9 @@ namespace whi_motion_interface
         }
         else
         {
-            if (soc_ <= charge_thresh_)
+            if (soc_ <= charge_thresh_ || forced_docking_)
             {
+                const std::lock_guard<std::mutex> lock(mtx_);
                 // initiate the state of state machine
                 stateUpdate(whi_interfaces::msg::WhiBattery::STA_PRE_STAGING);
             }
@@ -582,6 +591,8 @@ namespace whi_motion_interface
     {
         failed_retry_.first = true;
         failed_retry_.second = failed_retry_delay_;
+
+        forced_docking_ = false;
     }
 
     void BatteryMonitor::publishState(int State)
@@ -652,6 +663,34 @@ namespace whi_motion_interface
         Response->state.header.frame_id = battery_inst_->getFrameId();
         Response->state.state = state_;
         Response->result = true;
+    }
+
+    void BatteryMonitor::onServiceForcedDocking(const std::shared_ptr<std_srvs::srv::Trigger::Request> Request,
+        std::shared_ptr<std_srvs::srv::Trigger::Response> Response)
+    {
+        if (auto_charge_active_)
+        {
+            if (!forced_docking_ && (
+                state_ == whi_interfaces::msg::WhiBattery::STA_NORMAL ||
+                state_ == whi_interfaces::msg::WhiBattery::STA_GOOD_FOR_TASK ||
+                state_ == whi_interfaces::msg::WhiBattery::STA_FAILURE_RECOVERING))
+            {
+                forced_docking_ = true;
+
+                Response->success = true;
+                Response->message = "forced docking initiated";
+            }
+            else
+            {
+                Response->success = false;
+                Response->message = "robot is not in a state that allows forced docking";
+            }
+        }
+        else
+        {
+            Response->success = false;
+            Response->message = "auto charge is not active";
+        }
     }
 
     void BatteryMonitor::activateCharge(bool Activate)

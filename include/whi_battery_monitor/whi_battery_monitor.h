@@ -24,6 +24,7 @@ Changelog:
 #include <whi_interfaces/srv/whi_srv_battery_state.hpp>
 #include <whi_interfaces/srv/whi_srv_io.hpp>
 
+#include <std_srvs/srv/trigger.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <nav2_msgs/action/navigate_to_pose.hpp>
 #include <nav2_msgs/action/back_up.hpp>
@@ -33,9 +34,8 @@ Changelog:
 #include <tf2_ros/transform_listener.h>
 
 #include <thread>
+#include <mutex>
 #include <atomic>
-
-#define DEBUG_INTERACTION 1
 
 namespace whi_motion_interface
 {
@@ -74,6 +74,8 @@ namespace whi_motion_interface
 		    const std::string& Description = std::string(""));
         void onServiceState(const std::shared_ptr<whi_interfaces::srv::WhiSrvBatteryState::Request> Request,
             std::shared_ptr<whi_interfaces::srv::WhiSrvBatteryState::Response> Response);
+        void onServiceForcedDocking(const std::shared_ptr<std_srvs::srv::Trigger::Request> Request,
+            std::shared_ptr<std_srvs::srv::Trigger::Response> Response);
         void activateCharge(bool Activate);
         void chargeRelayState();
         void callbackDockPose(const geometry_msgs::msg::PoseStamped::SharedPtr Msg);
@@ -108,6 +110,7 @@ namespace whi_motion_interface
         std::thread th_queue_;
         std::atomic_bool terminated_{ false };
         rclcpp::Service<whi_interfaces::srv::WhiSrvBatteryState>::SharedPtr service_state_{ nullptr};
+        rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr service_forced_docking_{ nullptr };
         rclcpp::Client<whi_interfaces::srv::WhiSrvIo>::SharedPtr io_client_{ nullptr };
         int io_addr_{ 0 };
         bool charge_relay_{ false };
@@ -120,6 +123,8 @@ namespace whi_motion_interface
         std::string global_frame_{ "odom" };
         std::string base_frame_{ "base_link" };
         double in_dock_dist_{ 0.7 };
+        std::mutex mtx_;
+        bool forced_docking_{ false };
 
         bool debug_simulate_charge_{ false };
         bool debug_print_state_{ false };
